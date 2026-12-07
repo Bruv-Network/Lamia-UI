@@ -19,15 +19,17 @@ import java.util.Set;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.Slot;
 
 /**
  * A container screen drawn by a Lamia tree. Each frame, before vanilla draws, the tree is laid out, vanilla's
  * container box ({@code leftPos}, {@code imageWidth}, ...) is fitted around the root's children so recipe viewers
  * and outside-click drops see the real panel, and every menu slot is moved under its {@link ItemSlot}. Slots without
- * an element go off screen. Vanilla's own labels are not drawn; the tree draws its text.
+ * an element go off screen. Vanilla's own labels are not drawn; the tree draws its text. Any menu works; a
+ * {@link LamiaMenu} adds synced values and actions.
  */
-public class LamiaContainerScreen<M extends LamiaMenu> extends CompatContainerScreen<M> implements ViewerScreen {
+public class LamiaContainerScreen<M extends AbstractContainerMenu> extends CompatContainerScreen<M> implements ViewerScreen {
 
     /** Far outside any screen, where vanilla neither draws nor hits an unplaced slot. */
     private static final int HIDDEN = -10_000;
@@ -87,7 +89,7 @@ public class LamiaContainerScreen<M extends LamiaMenu> extends CompatContainerSc
     /** Sends what the player did in this tick before the close packet, which ends the server's menu. */
     @Override
     public void onClose() {
-        menu.flushInput();
+        if (menu instanceof LamiaMenu lamia) lamia.flushInput();
         super.onClose();
     }
 

@@ -294,6 +294,10 @@ public final class SyncTable {
             return name;
         }
 
+        public int index() {
+            return index;
+        }
+
         /** Client: sends the request with its argument. */
         public void send(A argument) {
             byte[] data = codec.encode(argument);

@@ -19,7 +19,7 @@ import net.minecraft.world.inventory.MenuType;
  * constructor, in the same order on both sides; the server's suppliers and handlers run on the server only, and the
  * client sees the values through {@link SyncTable.SyncedValue#observable()}. Slots stay vanilla's.
  *
- * <p>Changes go out once a tick from {@link #broadcastChanges()}, everything when vanilla resends the menu.
+ * <p>Changes go out once a tick from {@link #broadcastChanges()}, everything when vanilla sends the whole menu.
  */
 public abstract class LamiaMenu extends CompatContainerMenu {
 
@@ -27,6 +27,7 @@ public abstract class LamiaMenu extends CompatContainerMenu {
     private final SyncTable sync;
     private boolean signatureChecked;
     private boolean mismatched;
+    private boolean synchronised;
 
     protected LamiaMenu(MenuType<?> type, int containerId, Inventory inventory) {
         super(type, containerId);
@@ -61,18 +62,28 @@ public abstract class LamiaMenu extends CompatContainerMenu {
     @Override
     public void broadcastChanges() {
         super.broadcastChanges();
+        if (synchronised) sendChanges();
+    }
+
+    /**
+     * Sends every value now, as vanilla sends the slots. Vanilla broadcasts once before this while it opens the menu;
+     * that broadcast sends nothing, so the client gets one snapshot.
+     */
+    @Override
+    public void sendAllDataToRemote() {
+        super.sendAllDataToRemote();
+        synchronised = true;
+        sync.resendAll();
+        sendChanges();
+    }
+
+    private void sendChanges() {
         if (!(player instanceof ServerPlayer server)) return;
         List<SyncTable.Change> changes = sync.collect();
         for (int from = 0; from < changes.size(); from += SyncTable.MAX_ENTRIES) {
             List<SyncTable.Change> part = changes.subList(from, Math.min(changes.size(), from + SyncTable.MAX_ENTRIES));
             GolemNetwork.sendToPlayer(server, MenuSyncPayload.CODEC, new MenuSyncPayload(containerId, sync.signature(), part));
         }
-    }
-
-    @Override
-    public void sendAllDataToRemote() {
-        super.sendAllDataToRemote();
-        sync.resendAll();
     }
 
     /**

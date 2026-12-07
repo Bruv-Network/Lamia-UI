@@ -31,6 +31,7 @@ neoForge {
     runs {
         configureEach {
             ideName = "Lamia UI NeoForge ${name.replaceFirstChar { it.uppercase() }} ($mcVersion)"
+            systemProperty("neoforge.enabledGameTestNamespaces", modId)
         }
         register("client") {
             client()
@@ -39,6 +40,11 @@ neoForge {
         register("server") {
             server()
             gameDirectory = file("runs/server")
+        }
+        // Headless menu-sync GameTests: `gradlew :<node>-neoforge:runGameTestServer`.
+        register("gameTestServer") {
+            type = "gameTestServer"
+            gameDirectory = file("runs/gametest")
         }
     }
 
@@ -94,6 +100,12 @@ tasks.processResources {
 tasks.named("createMinecraftArtifacts") { dependsOn(tasks.named("stonecutterGenerate")) }
 tasks.compileJava { dependsOn(tasks.named("stonecutterGenerate")) }
 tasks.processResources { dependsOn(tasks.named("stonecutterGenerate")) }
+
+// A GameTest world is never reset between runs; start each from an empty one.
+tasks.matching { it.name == "runGameTestServer" }.configureEach {
+    doFirst { delete(layout.projectDirectory.dir("runs/gametest/world")) }
+}
+
 
 tasks.jar {
     from(files(rootProject.file("LICENSE"), rootProject.file("LICENSE.LESSER"))) { rename { "${it}_$modId" } }

@@ -70,6 +70,15 @@ loom {
             ideConfigGenerated(true)
             runDir = "runs/server"
         }
+        // Headless menu-sync GameTests through Fabric API's runner: `gradlew :<node>-fabric:runGametest`.
+        register("gametest") {
+            server()
+            configName = "Lamia UI Fabric GameTest ($mcVersion)"
+            ideConfigGenerated(false)
+            runDir = "runs/gametest"
+            vmArg("-Dfabric-api.gametest")
+            vmArg("-Dfabric-api.gametest.report-file=${project.file("runs/gametest/report.xml").absolutePath}")
+        }
     }
 }
 
@@ -96,6 +105,12 @@ tasks.processResources {
     if (propOrNull("pack_format_data") != null) exclude("pack.mcmeta")
     filesMatching(listOf("fabric.mod.json", "pack.mcmeta")) { expand(modProps) }
     exclude("META-INF/mods.toml", "META-INF/neoforge.mods.toml")
+    // Below 1.21.11 Fabric finds tests only through a fabric-gametest entrypoint's @GameTestGenerator, which Golem
+    // Core provides. Appended by line so the source fabric.mod.json stays valid JSON.
+    if (!modern) filesMatching("fabric.mod.json") {
+        filter { line -> if (line.trim() == "\"entrypoints\": {")
+            "$line\n        \"fabric-gametest\": [\"dev.golem.core.gametest.GolemTestGenerator\"]," else line }
+    }
 }
 
 tasks.compileJava {
@@ -104,6 +119,12 @@ tasks.compileJava {
 }
 tasks.processResources { dependsOn(tasks.named("stonecutterGenerate")) }
 
+// A GameTest world is never reset between runs; start each from an empty one.
+tasks.matching { it.name == "runGametest" }.configureEach {
+    doFirst { delete(layout.projectDirectory.dir("runs/gametest/world")) }
+}
+
+
 tasks.jar {
     from(files(rootProject.file("LICENSE"), rootProject.file("LICENSE.LESSER"))) { rename { "${it}_$modId" } }
 }
@@ -111,6 +132,8 @@ tasks.jar {
 apply(from = rootProject.file("../Golem-Core/gradle/mod/run-toolchain.gradle.kts"))
 apply(from = rootProject.file("../Golem-Core/gradle/mod/harness-spec.gradle.kts"))
 extra["loader"] = "fabric"
+// 1.20.1 reads the plural data-pack folders (the GameTest structure).
+apply(from = rootProject.file("../Golem-Core/gradle/mod/legacy-recipes.gradle.kts"))
 apply(from = rootProject.file("../Golem-Core/gradle/mod/legacy-assets.gradle.kts"))
 apply(from = rootProject.file("../Golem-Core/gradle/mod/shaders-26.3.gradle.kts"))
 apply(from = rootProject.file("../Golem-Core/gradle/mod/release-jar.gradle.kts"))

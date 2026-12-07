@@ -2,6 +2,22 @@
 
 ## 0.1.0 (unreleased)
 
+After milestone 5:
+
+- Fluent setters (`addClass`, `style`, `id`, `on`, ...) return the type they are assigned to, so
+  `Label l = new Label("").addClass("x")` compiles.
+- A menu sends its synced values once as it opens; vanilla's open sequence made every Lamia menu send them twice.
+- `LamiaContainerScreen` takes any menu, so an existing machine's menu can get a Lamia screen; a `LamiaMenu` adds the
+  synced values and actions.
+- `SpriteBar`: a texture region revealed from one edge by whole pixels, 1:1, as container textures draw gauges and
+  arrows; its region can change with the machine's mode.
+- Centred text sits where vanilla's centred strings do: an odd-width line was one pixel left.
+- Tried on NTM-Continuum's electric furnace and assembly machine screens (26.1 NeoForge, then reverted there): the
+  Lamia trees drew pixel-identical screens and tooltips, and the slots, slot clicks and recipe button worked.
+- `ItemView`: an item drawn outside a slot, read each frame (a button's icon, a recipe input's ghost).
+- Menu sync GameTests (`MenuGameTests`): the opening snapshot, changes only, and the server's checks on client writes,
+  actions, other declarations and closed menus. `runGameTestServer` on NeoForge and Forge, `runGametest` on Fabric.
+
 Milestone 5: more elements and recipe viewers.
 
 - Popup layers (`Ui.openLayer`): content above the whole tree, laid out against the screen, drawn last (above slot

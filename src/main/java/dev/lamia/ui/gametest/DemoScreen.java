@@ -41,6 +41,7 @@ public class DemoScreen extends LamiaContainerScreen<DemoMenu> {
         ProgressBar progress = new ProgressBar();
         progress.bindFraction(menu.progress.observable().map(p -> p / (float) DemoMachineEntity.MAX_PROGRESS));
         Tooltips.set(progress, () -> List.of(Component.literal(menu.progress.get() + " / " + DemoMachineEntity.MAX_PROGRESS)));
+        Viewers.recipes(progress, DemoViewer.MACHINE);
 
         Button toggle = new Button("Stop", () -> menu.toggle.send(ValueCodec.Unit.UNIT));
         toggle.bindText(menu.running.observable().map(on -> Component.literal(on ? "Stop" : "Start")));

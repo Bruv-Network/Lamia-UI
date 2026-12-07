@@ -4,9 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.lamia.ui.RecordingPainter;
 import dev.lamia.ui.engine.Element;
 import dev.lamia.ui.engine.Key;
 import dev.lamia.ui.engine.Ui;
+import dev.lamia.ui.paint.Background;
 import dev.lamia.ui.style.Properties;
 import dev.lamia.ui.style.PseudoState;
 import dev.lamia.ui.style.Stylesheet;
@@ -153,5 +155,24 @@ class ElementsTest {
         assertEquals(-5, viewport.children().get(0).y() - viewport.y(), "the first row sits 5 px above the view");
         list.reveal(99);
         assertEquals(1950F, list.scroll(), "revealing the last item scrolls to its bottom");
+    }
+
+    @Test
+    void fluentSettersReturnTheCallersType() {
+        ScrollView scroll = new ScrollView().addClass("notes").style("height: 30").id("log");
+        assertEquals("log", scroll.id());
+        assertTrue(scroll.hasStyleClass("notes"));
+    }
+
+    @Test
+    void aSpriteBarShowsWholePixelsFromItsEdge() {
+        Background.Sprite gauge = new Background.Sprite("t", 256, 256, 176, 30, 16, 34, 0xFFFFFFFF);
+        SpriteBar up = new SpriteBar(gauge, SpriteBar.Direction.UP).pixels(10);
+        SpriteBar right = new SpriteBar(gauge, SpriteBar.Direction.RIGHT).pixels(99);
+        Ui ui = ui(new Element().add(up, right));
+        RecordingPainter painter = new RecordingPainter();
+        ui.paint(painter);
+        assertEquals(List.of("texture 0,24 16x10 uv 176,54 16x10", "texture 16,0 16x34 uv 176,30 16x34"), painter.calls);
+        assertEquals(16, right.pixels(), "clamped to the region's width");
     }
 }

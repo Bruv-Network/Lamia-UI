@@ -10,6 +10,7 @@ import dev.golem.core.client.KeyMappings;
 import dev.golem.core.harness.HarnessQueryRegistry;
 import dev.golem.core.platform.Platform;
 import dev.golem.core.render.GuiShapes;
+import dev.golem.core.viewer.ViewerPlugins;
 import dev.golem.core.viewer.ViewerScreen;
 import dev.lamia.ui.LamiaUI;
 import dev.lamia.ui.element.Button;
@@ -75,6 +76,7 @@ public final class Gallery {
         HarnessQueryRegistry.register("lamiaui", (minecraft, params) -> tree(minecraft));
         HarnessQueryRegistry.registerWidgets(HarnessWidgets::add);
         ClientRegistrations.screens(s -> s.register(DemoRegistry.MENU.get(), DemoScreen::new));
+        ViewerPlugins.register(DemoViewer.INSTANCE);
         LamiaUI.LOG.info("Gallery registered on F8");
     }
 

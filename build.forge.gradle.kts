@@ -25,6 +25,7 @@ legacyForge {
     runs {
         configureEach {
             ideName = "Lamia UI Forge ${name.replaceFirstChar { it.uppercase() }} ($mcVersion)"
+            systemProperty("forge.enabledGameTestNamespaces", modId)
         }
         register("client") {
             client()
@@ -33,6 +34,11 @@ legacyForge {
         register("server") {
             server()
             gameDirectory = file("runs/server")
+        }
+        // Headless menu-sync GameTests: `gradlew :1.20.1-forge:runGameTestServer`.
+        register("gameTestServer") {
+            type = "gameTestServer"
+            gameDirectory = file("runs/gametest")
         }
     }
     mods {
@@ -82,6 +88,12 @@ tasks.compileJava {
 }
 tasks.processResources { dependsOn(tasks.named("stonecutterGenerate")) }
 
+// A GameTest world is never reset between runs; start each from an empty one.
+tasks.matching { it.name == "runGameTestServer" }.configureEach {
+    doFirst { delete(layout.projectDirectory.dir("runs/gametest/world")) }
+}
+
+
 tasks.jar {
     from(files(rootProject.file("LICENSE"), rootProject.file("LICENSE.LESSER"))) { rename { "${it}_$modId" } }
 }
@@ -91,6 +103,8 @@ extra["convention_namespace"] = "forge"
 apply(from = rootProject.file("../Golem-Core/gradle/mod/run-toolchain.gradle.kts"))
 apply(from = rootProject.file("../Golem-Core/gradle/mod/harness-spec.gradle.kts"))
 extra["loader"] = "forge"
+// 1.20.1 reads the plural data-pack folders (the GameTest structure).
+apply(from = rootProject.file("../Golem-Core/gradle/mod/legacy-recipes.gradle.kts"))
 apply(from = rootProject.file("../Golem-Core/gradle/mod/legacy-assets.gradle.kts"))
 apply(from = rootProject.file("../Golem-Core/gradle/mod/release-jar.gradle.kts"))
 apply(from = rootProject.file("../Golem-Core/gradle/mod/mod-metadata.gradle.kts"))

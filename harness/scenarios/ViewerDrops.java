@@ -6,7 +6,8 @@ import java.util.Arrays;
 
 /**
  * Whichever recipe viewer the client runs (`-Pviewer=jei|rei|emi`) against the demo machine's Lamia screen: the
- * viewer keeps the panel clear (its own exclusion areas hold the panel), JEI offers the filter as a ghost target, and
+ * viewer keeps the panel clear (its own exclusion areas hold the panel), a click on the progress bar opens the demo
+ * machine's recipe category in JEI and REI (EMI has no click areas), JEI offers the filter as a ghost target, and
  * an ingredient dragged from the viewer's list onto the filter lands there. REI's and EMI's drags do not start from the
  * harness's mouse even on vanilla screens, so for them a stack released at the filter goes through the viewer's own
  * registry of drop handlers instead.
@@ -44,6 +45,8 @@ public class ViewerDrops implements Scenario {
                         "JEI offers the filter as a ghost target: " + seen.get("targets"));
             }
         }
+
+        if (!viewer.equals("emi")) recipeArea(c, viewer, tree);
 
         int tx = filterRect[0] + 9, ty = filterRect[1] + 9;
         if (!viewer.equals("jei")) {
@@ -100,6 +103,19 @@ public class ViewerDrops implements Scenario {
         c.key("escape");
         c.waitScreen("none", 5000);
         Expect.logCleanSinceMark(c, "/(ERROR|FATAL)[]]");
+    }
+
+    /** EMI has no click areas; JEI and REI open the demo machine's category from a click on its progress bar. */
+    private static void recipeArea(Client c, String viewer, JsonObject tree) {
+        JsonObject bar = node(tree, "progress");
+        c.click(bar.get("x").getAsInt() + bar.get("w").getAsInt() / 2, bar.get("y").getAsInt() + bar.get("h").getAsInt() / 2);
+        c.waitTicks(10);
+        String opened = c.screen().toString();
+        Expect.that(!opened.contains("DemoScreen"), viewer + " opens recipes from the progress bar: " + opened);
+        c.screenshot("recipes");
+        c.key("escape");
+        c.waitScreen("DemoScreen", 5000);
+        c.waitTicks(5);
     }
 
     /** Scans the right-hand side, where all three viewers put their list, for a cell the viewer reports an item in. */

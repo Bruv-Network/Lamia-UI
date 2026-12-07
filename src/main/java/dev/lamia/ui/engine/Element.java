@@ -79,6 +79,12 @@ public class Element implements Styleable {
         this("box");
     }
 
+    /** This element as the type the caller assigns it to; unchecked, so a wrong type fails at run time. */
+    @SuppressWarnings("unchecked")
+    protected final <S extends Element> S self() {
+        return (S) this;
+    }
+
     @Override
     public String styleType() {
         return type;
@@ -108,49 +114,49 @@ public class Element implements Styleable {
         return id;
     }
 
-    public Element id(String id) {
+    public <S extends Element> S id(String id) {
         this.id = id;
         markStyleDirty();
-        return this;
+        return self();
     }
 
     public Set<String> classes() {
         return Collections.unmodifiableSet(classes);
     }
 
-    public Element addClass(String... names) {
+    public <S extends Element> S addClass(String... names) {
         if (Collections.addAll(classes, names)) markStyleDirty();
-        return this;
+        return self();
     }
 
-    public Element removeClass(String name) {
+    public <S extends Element> S removeClass(String name) {
         if (classes.remove(name)) markStyleDirty();
-        return this;
+        return self();
     }
 
-    public Element toggleClass(String name, boolean on) {
+    public <S extends Element> S toggleClass(String name, boolean on) {
         return on ? addClass(name) : removeClass(name);
     }
 
-    public Element setState(PseudoState state, boolean on) {
+    public <S extends Element> S setState(PseudoState state, boolean on) {
         if (on ? states.add(state) : states.remove(state)) markStyleDirty();
-        return this;
+        return self();
     }
 
     /** Inline declarations in stylesheet syntax, such as {@code "width: 40; color: #fff"}. */
-    public Element style(String declarations) {
+    public <S extends Element> S style(String declarations) {
         for (Declaration declaration : Stylesheet.parseInline(declarations)) inline.put(declaration.property(), declaration);
         markStyleDirty();
-        return this;
+        return self();
     }
 
     /** Sets one inline value; setting the value already there does nothing. */
-    public <T> Element style(Property<T> property, T value) {
+    public <S extends Element, T> S style(Property<T> property, T value) {
         Declaration previous = inline.get(property);
-        if (previous != null && !previous.important() && previous.value().equals(value)) return this;
+        if (previous != null && !previous.important() && previous.value().equals(value)) return self();
         inline.put(property, Declaration.of(property, value));
         markStyleDirty();
-        return this;
+        return self();
     }
 
     /** The inline value set for {@code property}, or null. */
@@ -160,18 +166,18 @@ public class Element implements Styleable {
         return declaration == null ? null : (T) declaration.value();
     }
 
-    public Element clearStyle(Property<?> property) {
+    public <S extends Element> S clearStyle(Property<?> property) {
         if (inline.remove(property) != null) markStyleDirty();
-        return this;
+        return self();
     }
 
-    public Element add(Element... added) {
+    public <S extends Element> S add(Element... added) {
         for (Element child : added) insert(children.size(), child);
-        return this;
+        return self();
     }
 
     /** Moves {@code child} here at {@code index}, counted in this list as it was before the call. */
-    public Element insert(int index, Element child) {
+    public <S extends Element> S insert(int index, Element child) {
         for (Element ancestor = this; ancestor != null; ancestor = ancestor.parent) {
             if (ancestor == child) throw new IllegalArgumentException(child + " would contain itself");
         }
@@ -180,7 +186,7 @@ public class Element implements Styleable {
             children.remove(old);
             children.add(old < index ? index - 1 : index, child);
             if (ui != null) syncLayoutChildren();
-            return this;
+            return self();
         }
         if (child.parent == null && child.ui != null) throw new IllegalArgumentException(child + " is the root of a UI");
         if (child.parent != null) child.parent.remove(child);
@@ -190,22 +196,22 @@ public class Element implements Styleable {
             child.attach(ui);
             syncLayoutChildren();
         }
-        return this;
+        return self();
     }
 
-    public Element remove(Element child) {
-        if (!children.remove(child)) return this;
+    public <S extends Element> S remove(Element child) {
+        if (!children.remove(child)) return self();
         if (ui != null) {
             child.detach();
             syncLayoutChildren();
         }
         child.parent = null;
-        return this;
+        return self();
     }
 
-    public Element clear() {
+    public <S extends Element> S clear() {
         for (Element child : List.copyOf(children)) remove(child);
-        return this;
+        return self();
     }
 
     public List<Element> children() {
@@ -217,35 +223,35 @@ public class Element implements Styleable {
     }
 
     /** Runs {@code configure} on this element; handy inside builder expressions. */
-    public Element with(Consumer<Element> configure) {
+    public <S extends Element> S with(Consumer<Element> configure) {
         configure.accept(this);
-        return this;
+        return self();
     }
 
     /** Calls {@code apply} with the value now and on every change while this element is in a live UI. */
-    public <T> Element bind(Observable<T> value, Consumer<? super T> apply) {
+    public <S extends Element, T> S bind(Observable<T> value, Consumer<? super T> apply) {
         Supplier<Subscription> binding = () -> value.subscribe(apply);
         bindings.add(binding);
         if (ui != null) active.add(binding.get());
-        return this;
+        return self();
     }
 
     /** Listens in the bubble phase (and at the target). */
     @SuppressWarnings("unchecked")
-    public <E extends UiEvent> Element on(EventType<E> type, Consumer<? super E> listener) {
+    public <S extends Element, E extends UiEvent> S on(EventType<E> type, Consumer<? super E> listener) {
         bubbleListeners.computeIfAbsent(type, t -> new ArrayList<>()).add(e -> listener.accept((E) e));
-        return this;
+        return self();
     }
 
     /** Listens in the capture phase, before descendants see the event. */
     @SuppressWarnings("unchecked")
-    public <E extends UiEvent> Element onCapture(EventType<E> type, Consumer<? super E> listener) {
+    public <S extends Element, E extends UiEvent> S onCapture(EventType<E> type, Consumer<? super E> listener) {
         captureListeners.computeIfAbsent(type, t -> new ArrayList<>()).add(e -> listener.accept((E) e));
-        return this;
+        return self();
     }
 
     /** Runs {@code action} on a primary-button click, or Enter/Space while focused. */
-    public Element onClick(Runnable action) {
+    public <S extends Element> S onClick(Runnable action) {
         return on(EventType.CLICK, (PointerEvent e) -> {
             if (e.button() != 0) return;
             action.run();
@@ -267,9 +273,9 @@ public class Element implements Styleable {
      * Leaves presses and wheel turns on this element to the host, such as a container slot that vanilla clicks.
      * The element still takes {@code :hover}.
      */
-    public Element passToHost(boolean passToHost) {
+    public <S extends Element> S passToHost(boolean passToHost) {
         this.passToHost = passToHost;
-        return this;
+        return self();
     }
 
     public boolean passesToHost() {
@@ -277,9 +283,9 @@ public class Element implements Styleable {
     }
 
     /** Whether a click or Tab can focus this element; disabled or hidden elements never can. */
-    public Element focusable(boolean focusable) {
+    public <S extends Element> S focusable(boolean focusable) {
         this.focusable = focusable;
-        return this;
+        return self();
     }
 
     public boolean isFocusable() {
@@ -287,16 +293,16 @@ public class Element implements Styleable {
     }
 
     /** Tab order: positive values first in ascending order, then 0 in tree order; negative leaves the Tab cycle. */
-    public Element tabIndex(int tabIndex) {
+    public <S extends Element> S tabIndex(int tabIndex) {
         this.tabIndex = tabIndex;
-        return this;
+        return self();
     }
 
     public int tabIndex() {
         return tabIndex;
     }
 
-    public Element disabled(boolean disabled) {
+    public <S extends Element> S disabled(boolean disabled) {
         return setState(PseudoState.DISABLED, disabled);
     }
 
@@ -317,9 +323,9 @@ public class Element implements Styleable {
     }
 
     /** Gives this element focus if it can take it. */
-    public Element focus() {
+    public <S extends Element> S focus() {
         if (ui != null) ui.input().focus(this);
-        return this;
+        return self();
     }
 
     @SuppressWarnings("unchecked")
@@ -328,10 +334,10 @@ public class Element implements Styleable {
     }
 
     /** Attaches host data such as a tooltip; null removes it. */
-    public <T> Element attribute(Attribute<T> key, T value) {
+    public <S extends Element, T> S attribute(Attribute<T> key, T value) {
         if (value == null) attributes.remove(key);
         else attributes.put(key, value);
-        return this;
+        return self();
     }
 
     public float scrollX() {

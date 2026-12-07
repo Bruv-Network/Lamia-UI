@@ -15,9 +15,10 @@ on Fabric and NeoForge, 1.20.1 on Fabric and Forge).
 | `src/main/java/dev/lamia/ui/sync` | `SyncTable`, `ValueCodec`: the menu sync protocol. Headless |
 | `src/main/java/dev/lamia/ui/menu` | Common: `LamiaMenu`, the two payloads, `MenuNetwork`, `FluidAmount`. Loads on a dedicated server |
 | `src/main/java/dev/lamia/ui/host` | Client glue: `LamiaScreen`, `LamiaContainerScreen`, `GuiPainter` over `GuiDraw`/`GuiShapes`, `HostInput`, `Viewers`, inspector, tooltips, stylesheet loader |
-| `src/main/java/dev/lamia/ui/element` | The controls: `Label`, `Image`, `Button`, `Toggle`, `Slider`, `TextField`, `TextArea`, `ScrollView`, `ListView`, `TabView`, `Dropdown`, `Canvas`, `ItemSlot`, `ProgressBar`, `FluidGauge`, `EnergyGauge`, `SceneView` |
+| `src/main/java/dev/lamia/ui/element` | The controls: `Label`, `Image`, `SpriteBar`, `ItemView`, `Button`, `Toggle`, `Slider`, `TextField`, `TextArea`, `ScrollView`, `ListView`, `TabView`, `Dropdown`, `Canvas`, `ItemSlot`, `ProgressBar`, `FluidGauge`, `EnergyGauge`, `SceneView` |
 | `src/main/java/dev/lamia/ui/platform` | Loader entrypoints only |
-| `src/main/java/dev/lamia/ui/gametest` | Gallery, demo machine, `lamiaui` harness query, harness widget list; stripped from release jars |
+| `src/main/java/dev/lamia/ui/gametest` | Gallery, demo machine, `MenuGameTests`, `lamiaui` harness query, harness widget list; stripped from release jars |
+| `src/main/resources/data/lamiaui/structure/empty.nbt` | The GameTests' 1x1x1 structure (1.21.1 and 1.20.1 have no `minecraft:empty`); not in release jars |
 | `src/main/resources/assets/<ns>/lamia/*.lss` | Stylesheets, id `<ns>:<name>`; `lamiaui:default` is the theme |
 | `src/test/java` | JUnit for the headless packages |
 | `harness/scenarios` | Harness scenarios (`GalleryScreen`, `DemoMachine`) |
@@ -50,8 +51,9 @@ The design decisions and milestones are in the approved plan; the short form:
   `list`; a container that should shrink below its content (World Radio's `.main`) sets it too.
 - Elements change only their own subtree from `onPlaced`; `Ui.update` re-runs style, layout and placement up to
   three times a frame so such changes show at once.
-- Fluent setters return `Element`, so assigning `new Label("").addClass("x")` to a `Label` does not compile; give
-  classes on a separate line (self-typed builders are a known gap).
+- Fluent setters return the type they are assigned to (`Label l = new Label("").addClass("x")`), through an unchecked
+  cast in `Element.self()`: assigning to an unrelated element type compiles and fails at run time. A chain ending in a
+  subclass method still needs the subclass call first (`new Label("").text(t).addClass("x")`).
 - **A client-bound payload is declared in common code and handled on the client**: `declarePlayToClient` in
   `MenuNetwork.declare()`, `registerPlayToClient` in `MenuNetwork.client()`. Registering the handler from common
   code leaves the server unable to send it (Forge rejects it as an invalid message).
@@ -60,6 +62,12 @@ The design decisions and milestones are in the approved plan; the short form:
   `setContainerBox`). An `ItemSlot` passes presses to vanilla (`passToHost`).
 - Menu values and actions are declared in the constructor in the same order on both sides; `SyncTable.signature()`
   catches a mismatch. Values travel as `java.io` bytes; enums by name.
+- **The opening snapshot goes out from `sendAllDataToRemote`**, as vanilla sends the slots. Vanilla's `initMenu`
+  broadcasts from `addSlotListener` before the synchronizer exists and Golem Core adds a second listener after it, so
+  a menu that sent from `broadcastChanges` alone sent its values twice; `MenuGameTests` holds it to one.
+- `LamiaContainerScreen` works over any menu. A machine whose values reach the client another way (a block entity
+  packet) polls them in `beforeFrame`; a texture-drawn gauge is a `SpriteBar` set in whole pixels, as 1.7 GUIs do.
+  `FluidGauge` takes vanilla fluids only; a mod with its own fluid registry or tank drawing draws tanks in a `Canvas`.
 - Text rules that need no font (`TextEdits`) live in `engine`, so the old ModDev nodes, whose test class path has
   no Minecraft, can test them.
 - **Animations run on the `Ui` clock** (`Ui.clock`, seconds). A transition starts only when an element's *cascaded*
@@ -83,7 +91,8 @@ The design decisions and milestones are in the approved plan; the short form:
 
 | Check | Expected |
 |---|---|
-| `./gradlew :<node>:test` | 82 tests, 0 failures, on every node |
+| `./gradlew :<node>:test` | 85 tests, 0 failures, on every node |
+| `:<node>:runGameTestServer` (NeoForge, Forge), `:<node>:runGametest` (Fabric) | the 3 `lamiaui:menu_*` tests pass; 26.x and 1.21.11 report 4 required (vanilla adds one), older nodes 3 |
 | `checkHeadlessEngine` log line | `50 files clean` (grows with the engine) |
 | Client log after resource load | `Loaded 3 stylesheets ... default theme present` in dev (`gallery` and `demo_machine` are dev-only; a release jar loads 1) |
 | `harness run GalleryScreen.java` | panel 220 wide; every control driven; rounded shapes drawn, keyframes advancing, hover transition to scale 1.3 and back; text area, dropdown in a layer (closes on pick and outside press), lava tank 0.625, scene picks and turns; 1 tick binding after reopen; `gallery`, `motion`, `controls`, `dropdown`, `text`, `gauges` screenshots |

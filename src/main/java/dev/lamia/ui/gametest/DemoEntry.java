@@ -8,5 +8,6 @@ public final class DemoEntry implements ModEntry {
     @Override
     public void declare() {
         DemoRegistry.init();
+        MenuGameTests.init();
     }
 }

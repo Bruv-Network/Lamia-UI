@@ -77,7 +77,8 @@ public class Label extends Element {
             FontLine line = shown.get(i);
             int lineX = switch (align) {
                 case LEFT -> x;
-                case CENTER -> x + (width - line.width()) / 2;
+                // As vanilla's centred strings: the half width rounds down, so an odd line sits a pixel right.
+                case CENTER -> x + width / 2 - line.width() / 2;
                 case RIGHT -> x + width - line.width();
             };
             painter.text(line, lineX, y + i * lineHeight, color, shadow);
