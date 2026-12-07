@@ -11,7 +11,7 @@ import dev.lamia.ui.engine.Element;
 import dev.lamia.ui.engine.EventType;
 import dev.lamia.ui.engine.Observable;
 import dev.lamia.ui.engine.PointerEvent;
-import dev.lamia.ui.host.GuiPainter;
+import dev.lamia.ui.host.ClientPainter;
 import dev.lamia.ui.host.Tooltips;
 import dev.lamia.ui.paint.Painter;
 import dev.lamia.ui.style.PseudoState;
@@ -152,10 +152,10 @@ public class SceneView extends Element {
 
     @Override
     protected void paintContent(Painter painter, int x, int y, int width, int height) {
-        if (!(painter instanceof GuiPainter gui) || width <= 0 || height <= 0) return;
+        if (!(painter instanceof ClientPainter client) || width <= 0 || height <= 0) return;
         float scale = scale(width, height);
         hovered.set(pick(camera(scale), x, y, width, height));
-        GuiScenes.draw(gui.graphics(), x, y, x + width, y + height, (pose, sink, view) -> {
+        client.gui(x, y, width, height, (graphics, font, gx, gy, gw, gh) -> GuiScenes.draw(graphics, gx, gy, gx + gw, gy + gh, (pose, sink, view) -> {
             pose.pushPose();
             pose.scale(scale, -scale, scale);
             Poses.rotate(pose, Axis.XP.rotationDegrees(pitch));
@@ -174,7 +174,7 @@ public class SceneView extends Element {
                 pose.popPose();
             }
             pose.popPose();
-        });
+        }));
     }
 
     /**

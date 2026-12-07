@@ -3,7 +3,7 @@ package dev.lamia.ui.host;
 import dev.golem.core.Ids;
 import dev.golem.core.gui.GuiDraw;
 import dev.golem.core.render.GuiShapes;
-import dev.lamia.ui.paint.Painter;
+import dev.lamia.ui.element.Canvas;
 import dev.lamia.ui.paint.TextLine;
 import dev.lamia.ui.style.Colors;
 import java.util.ArrayDeque;
@@ -13,9 +13,10 @@ import java.util.Map;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.ItemStack;
 
 /** Paints through Golem Core's {@link GuiDraw}, so one call shape renders the same on every node. */
-public final class GuiPainter implements Painter {
+public final class GuiPainter implements ClientPainter {
 
     private static final Map<String, Identifier> TEXTURES = new HashMap<>();
 
@@ -35,6 +36,17 @@ public final class GuiPainter implements Painter {
 
     public Font font() {
         return font;
+    }
+
+    @Override
+    public void item(ItemStack stack, int x, int y, boolean decorations) {
+        GuiDraw.item(graphics, stack, x, y);
+        if (decorations) GuiDraw.itemDecorations(graphics, font, stack, x, y);
+    }
+
+    @Override
+    public void gui(int x, int y, int width, int height, Canvas.Drawing drawing) {
+        drawing.draw(graphics, font, x, y, width, height);
     }
 
     @Override

@@ -2,6 +2,20 @@
 
 ## 0.1.0 (unreleased)
 
+Trees outside screens:
+
+- `LamiaHud.add(namespace, path, root)`: a tree on the in-game HUD, built at its first draw and open only while shown
+  (`shownWhen`), so its bindings stop while it is hidden.
+- `WorldPanel`: a tree on a flat panel in the world (`onFace` or `place`), drawn from a block entity's renderer by a
+  world painter: quads depth-tested against the world, never sorted, each layer over the last as on a screen, with
+  clips cut exactly on the CPU; text from the game's own glyphs, rounded shapes by a world variant of Golem Core's
+  shader, and items, canvases and 3D scenes through textures the game's GUI draws a frame behind. Crisp at any distance.
+- The crosshair is the pointer of the HUD and of world panels: hover follows it, the use key presses a clickable
+  element and the wheel scrolls a scrollable one; anything else still reaches the world. The block outline behind a
+  panel is hidden.
+- `ClientPainter` (items and free GUI drawing) is the one seam elements use for what only the game can draw.
+- Dev: F9 shows a demo HUD, the demo machine carries a panel on its north face, and `WorldPanels` checks both.
+
 After milestone 5:
 
 - Fluent setters (`addClass`, `style`, `id`, `on`, ...) return the type they are assigned to, so

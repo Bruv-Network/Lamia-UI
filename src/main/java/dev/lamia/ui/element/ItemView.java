@@ -1,8 +1,7 @@
 package dev.lamia.ui.element;
 
-import dev.golem.core.gui.GuiDraw;
 import dev.lamia.ui.engine.Element;
-import dev.lamia.ui.host.GuiPainter;
+import dev.lamia.ui.host.ClientPainter;
 import dev.lamia.ui.layout.Measure;
 import dev.lamia.ui.paint.Painter;
 import java.util.function.Supplier;
@@ -45,8 +44,6 @@ public class ItemView extends Element {
     @Override
     protected void paintContent(Painter painter, int x, int y, int width, int height) {
         ItemStack item = stack.get();
-        if (item.isEmpty() || !(painter instanceof GuiPainter gui)) return;
-        GuiDraw.item(gui.graphics(), item, x, y);
-        if (decorations) GuiDraw.itemDecorations(gui.graphics(), gui.font(), item, x, y);
+        if (!item.isEmpty() && painter instanceof ClientPainter client) client.item(item, x, y, decorations);
     }
 }

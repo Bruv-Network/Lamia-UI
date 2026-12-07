@@ -1,0 +1,39 @@
+/* The demo machine's world panel: the theme's panel, sized to the face it covers. */
+.demo-panel-root {
+    justify-content: center;
+    align-items: center;
+}
+
+.demo-panel {
+    flex-direction: column;
+    width: 160;
+    height: 112;
+    gap: 3;
+}
+
+.demo-panel > .row {
+    gap: 6;
+    align-items: center;
+}
+
+.pill {
+    width: 30;
+    height: 14;
+    background: sdf(gradient(#ffd83d, #b02e26), 7, 1, #000000);
+}
+
+#scene {
+    width: 28;
+    height: 22;
+}
+
+#canvas {
+    width: 24;
+    height: 14;
+}
+
+#rows {
+    height: 30;
+    min-height: 0;
+    background: #373737;
+}

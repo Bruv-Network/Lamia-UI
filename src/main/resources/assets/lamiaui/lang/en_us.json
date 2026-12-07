@@ -1,5 +1,6 @@
 {
   "key.lamiaui.gallery": "Open Lamia UI gallery",
+  "key.lamiaui.hud": "Toggle the Lamia UI demo HUD",
   "key.category.lamiaui.dev": "Lamia UI (development)",
   "key.lamiaui.inspector": "Toggle Lamia UI inspector",
   "key.category.lamiaui.debug": "Lamia UI (debug)",

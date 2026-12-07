@@ -1,0 +1,29 @@
+/* The demo HUD: an information panel in the top-left corner and a button centred under the crosshair. */
+.hud-root {
+    justify-content: center;
+    align-items: center;
+}
+
+.hud-info {
+    position: absolute;
+    left: 4;
+    top: 4;
+    flex-direction: column;
+    gap: 2;
+}
+
+.hud-pill {
+    width: 40;
+    height: 8;
+    background: sdf(#3c44aa, 4);
+}
+
+.hud-centre {
+    flex-direction: column;
+    align-items: center;
+    gap: 2;
+}
+
+#hud-button {
+    width: 80;
+}

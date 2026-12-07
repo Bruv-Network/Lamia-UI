@@ -77,6 +77,7 @@ public final class Gallery {
         HarnessQueryRegistry.registerWidgets(HarnessWidgets::add);
         ClientRegistrations.screens(s -> s.register(DemoRegistry.MENU.get(), DemoScreen::new));
         ViewerPlugins.register(DemoViewer.INSTANCE);
+        DemoHud.register(TICKS);
         LamiaUI.LOG.info("Gallery registered on F8");
     }
 

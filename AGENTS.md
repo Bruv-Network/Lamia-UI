@@ -14,7 +14,7 @@ on Fabric and NeoForge, 1.20.1 on Fabric and Forge).
 | `src/main/java/dev/lamia/ui/paint` | `Painter`, `TextLine`, background kinds. Headless |
 | `src/main/java/dev/lamia/ui/sync` | `SyncTable`, `ValueCodec`: the menu sync protocol. Headless |
 | `src/main/java/dev/lamia/ui/menu` | Common: `LamiaMenu`, the two payloads, `MenuNetwork`, `FluidAmount`. Loads on a dedicated server |
-| `src/main/java/dev/lamia/ui/host` | Client glue: `LamiaScreen`, `LamiaContainerScreen`, `GuiPainter` over `GuiDraw`/`GuiShapes`, `HostInput`, `Viewers`, inspector, tooltips, stylesheet loader |
+| `src/main/java/dev/lamia/ui/host` | Client glue: `LamiaScreen`, `LamiaContainerScreen`, `LamiaHud`, `WorldPanel`, `GuiPainter` and `WorldPainter` (both `ClientPainter`s), `Crosshair`, `HostInput`, `Viewers`, inspector, tooltips, stylesheet loader |
 | `src/main/java/dev/lamia/ui/element` | The controls: `Label`, `Image`, `SpriteBar`, `ItemView`, `Button`, `Toggle`, `Slider`, `TextField`, `TextArea`, `ScrollView`, `ListView`, `TabView`, `Dropdown`, `Canvas`, `ItemSlot`, `ProgressBar`, `FluidGauge`, `EnergyGauge`, `SceneView` |
 | `src/main/java/dev/lamia/ui/platform` | Loader entrypoints only |
 | `src/main/java/dev/lamia/ui/gametest` | Gallery, demo machine, `MenuGameTests`, `lamiaui` harness query, harness widget list; stripped from release jars |
@@ -79,6 +79,21 @@ The design decisions and milestones are in the approved plan; the short form:
   in its tooltip pass above slot items and moves vanilla slots under an open layer off screen.
 - `SceneView` draws through Golem Core's `GuiScenes`: at most four scenes a frame on 1.21.11 and later, clipped to the
   clip in force, but an ancestor's `transform` does not move it.
+- **Trees outside screens**: `LamiaHud` paints with `GuiPainter` into a HUD layer; `WorldPanel` paints with
+  `WorldPainter` into a block entity's `SubmitSink`. The world painter's rules:
+  - Every quad is depth-tested but writes no depth and is never sorted; each run of one render type is a later
+    `SubmitSink.order`, so later layers cover earlier ones. Panels order far to near (4096 runs a panel).
+  - Clips are cut on the CPU with their texture coordinates (`WorldPainter.cut`); rounded shapes take the clip in their
+    own space through `GuiShapes.world`, whose half size travels in UV2 so a cut quad keeps its distance field.
+  - Text is the game's glyph quads from Golem Core's `TextQuads`, replayed and cut like sprites.
+  - A depth-only seal over the whole rectangle ends the panel, a hair behind the plane (it draws with the opaque
+    features, before the panel), so glass and water behind stay hidden.
+  - Items, `Canvas` and `SceneView` go through `ClientPainter.gui`, which in the world is Golem Core's `OffscreenGui`:
+    drawn by the game's GUI at the next frame's start at the GUI scale, rows bottom to top (the painter flips v). Item
+    models drawn straight into the world looked different on every era (flattened, culled, lit by the level).
+- The crosshair (`Crosshair`) points into the HUD (at its centre, distance 0) and into world panels (a ray from the eye,
+  8 blocks, stopped by the block or entity hit). It takes the use key and the wheel through Golem Core's `UseInput`
+  and `ScrollInput` only while the element under it listens for clicks or scrolls.
 - Recipe viewers see Lamia screens through Golem Core's `ViewerScreen` (`host/Viewers`): never name JEI, REI or EMI
   here. The dev client carries one viewer, `-Pviewer=jei|rei|emi|none` (JEI by default; the harness takes it from
   `ORG_GRADLE_PROJECT_viewer`), from `gradle/dev-viewers.gradle.kts`. REI's and EMI's own drags do not start from the
@@ -97,6 +112,7 @@ The design decisions and milestones are in the approved plan; the short form:
 | Client log after resource load | `Loaded 3 stylesheets ... default theme present` in dev (`gallery` and `demo_machine` are dev-only; a release jar loads 1) |
 | `harness run GalleryScreen.java` | panel 220 wide; every control driven; rounded shapes drawn, keyframes advancing, hover transition to scale 1.3 and back; text area, dropdown in a layer (closes on pick and outside press), lava tank 0.625, scene picks and turns; 1 tick binding after reopen; `gallery`, `motion`, `controls`, `dropdown`, `text`, `gauges` screenshots |
 | `harness run DemoMachine.java` | slots under their elements; clicks move items; progress, tank, actions, speed and name sync; with JEI, `u` opens uses until the name field has focus, then stays quiet |
+| `harness run WorldPanels.java` | the demo panel draws (text, button, item, pill, canvas, scene, list cut to its box) with no glyph dropped and the offscreen count rising; use presses Count without placing the held block; the wheel scrolls the list 20+ px; looking away clears hover; F9's HUD button takes a use click. Screenshots `panel`, `panel-pressed`, `panel-scrolled`, `hud` |
 | `harness run ViewerDrops.java` (per `-Pviewer`) | the viewer's exclusion areas hold the panel; JEI offers the filter as a ghost target and a real drag lands; REI and EMI accept a drop on the filter and refuse one beside it |
 | World Radio `harness run RadioGlobe.java` | the ported screen: globe, list, search, play a live station, Stop (needs radio.garden) |
 

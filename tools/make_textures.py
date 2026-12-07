@@ -143,3 +143,5 @@ if __name__ == "__main__":
     write_png(root / "tab.png", 16, 16, tab(0xA0A0A0, 0xD8D8D8, 0x000000, False))
     write_png(root / "tab_highlighted.png", 16, 16, tab(0xB4B4B4, 0xFFFFFF, 0xFFFFFF, False))
     write_png(root / "tab_selected.png", 16, 16, tab(0xC6C6C6, 0xFFFFFF, 0x000000, True))
+    # Plain white for fills drawn as textured quads in the world.
+    write_png(root / "white.png", 4, 4, lambda x, y: (255, 255, 255, 255))
