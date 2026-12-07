@@ -1,0 +1,206 @@
+.gallery-root {
+    justify-content: center;
+    align-items: center;
+}
+
+/* Each page holds its own panels, so the tabs sit on them without the theme's page frame. */
+.gallery-tabs > pages {
+    background: none;
+    padding: 0;
+}
+
+.gallery-tabs > tabbar {
+    margin-bottom: 0;
+}
+
+.basics {
+    gap: 10;
+    align-items: flex-start;
+}
+
+.text-page, .gauge-page {
+    flex-direction: column;
+    width: 220;
+    gap: 5;
+}
+
+.gauge-row {
+    gap: 8;
+    align-items: flex-end;
+}
+
+.scenes {
+    justify-content: center;
+}
+
+.scenes > scene {
+    width: 120;
+    height: 90;
+}
+
+.gallery {
+    flex-direction: column;
+    width: 220;
+    gap: 5;
+}
+
+.title {
+    text-align: center;
+}
+
+.swatches {
+    height: 12;
+    gap: 3;
+}
+
+.swatch {
+    flex-grow: 1;
+}
+
+.paragraph {
+    text-align: center;
+}
+
+.tiles {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 2;
+}
+
+.tiles > image {
+    height: 16;
+}
+
+.wide-tile {
+    grid-column: span 1;
+    background: gradient(#ffd83d, #b02e26);
+}
+
+.clipped {
+    overflow: hidden;
+    height: 12;
+    padding: 2;
+    background: #8b8b8b;
+}
+
+.clipped > label {
+    color: #ffffff;
+}
+
+.effects {
+    height: 20;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.effects > box {
+    width: 16;
+    height: 16;
+}
+
+.spun {
+    background: #3c44aa;
+    transform: rotate(30deg) scale(0.8);
+}
+
+.faded {
+    background: #b02e26;
+    opacity: 0.4;
+}
+
+.framed {
+    background: outline(#000000, 2), #ffffff;
+}
+
+.fade-bar {
+    background: gradient(#ffffff, #00000000);
+}
+
+.shapes {
+    height: 22;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.shapes > box {
+    width: 20;
+    height: 20;
+}
+
+.rounded {
+    background: sdf(#3c44aa, 6);
+}
+
+.pill {
+    background: sdf(#5e7c16, 10 10 10 10, 2, #ffffff);
+}
+
+.ring {
+    background: sdf(#00000000, 10, 3, #b02e26);
+}
+
+.tinted {
+    background: sdf(gradient(#ffd83d, #b02e26), 2 8 2 8, 1, #000000);
+}
+
+@keyframes pulse {
+    from { opacity: 1; }
+    50% { opacity: 0.25; }
+    to { opacity: 1; }
+}
+
+.pulse {
+    background: sdf(#3c44aa, 10);
+    animation: pulse 1.5s ease-in-out infinite;
+}
+
+@keyframes spin {
+    to { transform: rotate(360deg); }
+}
+
+.spinner {
+    background: sdf(#00000000, 4, 2, #3c44aa);
+    animation: spin 2s linear infinite;
+}
+
+.grows {
+    background: sdf(#8b8b8b, 4);
+    transition: transform 0.25s ease-out, background 0.25s;
+}
+
+.grows:hover {
+    background: sdf(#ffd83d, 10, 1, #000000);
+    transform: scale(1.3);
+}
+
+.ticker {
+    color: #3c44aa;
+}
+
+.controls {
+    flex-direction: column;
+    width: 200;
+    gap: 4;
+}
+
+.controls > .title {
+    text-align: center;
+}
+
+.buttons {
+    gap: 4;
+}
+
+.buttons > button {
+    flex-grow: 1;
+}
+
+.items {
+    height: 60;
+    background: #00000080;
+}
+
+.notes {
+    height: 30;
+    background: #00000080;
+}

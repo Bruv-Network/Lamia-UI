@@ -1,0 +1,27 @@
+{
+  "name": "lamiaui",
+  "mod": ".",
+  "golemCore": "../Golem-Core",
+  "scenarios": "harness/scenarios",
+  "fixtures": "harness/fixtures",
+  "out": "harness/out",
+  "world": "harness",
+  "defaultNodes": ["26.1-neoforge", "26.1-fabric"],
+  "maxClients": 2,
+  "retentionHours": 10,
+  "allNodesMaxClients": 6,
+  "nodes": [
+    {"name": "26.3-neoforge", "minecraft": "26.3", "loader": "neoforge", "port": 47661, "packFormat": 97, "java": 25},
+    {"name": "26.3-fabric", "minecraft": "26.3", "loader": "fabric", "port": 47662, "packFormat": 97, "java": 25},
+    {"name": "26.2-neoforge", "minecraft": "26.2", "loader": "neoforge", "port": 47663, "packFormat": 88, "java": 25},
+    {"name": "26.2-fabric", "minecraft": "26.2", "loader": "fabric", "port": 47664, "packFormat": 88, "java": 25},
+    {"name": "26.1-neoforge", "minecraft": "26.1", "loader": "neoforge", "port": 47665, "packFormat": 84, "java": 25},
+    {"name": "26.1-fabric", "minecraft": "26.1", "loader": "fabric", "port": 47666, "packFormat": 84, "java": 25},
+    {"name": "1.21.11-neoforge", "minecraft": "1.21.11", "loader": "neoforge", "port": 47667, "packFormat": 94, "java": 21},
+    {"name": "1.21.11-fabric", "minecraft": "1.21.11", "loader": "fabric", "port": 47668, "packFormat": 94, "java": 21},
+    {"name": "1.21.1-neoforge", "minecraft": "1.21.1", "loader": "neoforge", "port": 47669, "packFormat": 34, "java": 21},
+    {"name": "1.21.1-fabric", "minecraft": "1.21.1", "loader": "fabric", "port": 47670, "packFormat": 34, "java": 21},
+    {"name": "1.20.1-fabric", "minecraft": "1.20.1", "loader": "fabric", "port": 47671, "packFormat": 15, "java": 17},
+    {"name": "1.20.1-forge", "minecraft": "1.20.1", "loader": "forge", "port": 47672, "packFormat": 15, "java": 17}
+  ]
+}

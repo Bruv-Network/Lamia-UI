@@ -1,0 +1,9 @@
+{
+  "key.lamiaui.gallery": "Open Lamia UI gallery",
+  "key.category.lamiaui.dev": "Lamia UI (development)",
+  "key.lamiaui.inspector": "Toggle Lamia UI inspector",
+  "key.category.lamiaui.debug": "Lamia UI (debug)",
+  "block.lamiaui.demo_machine": "Lamia Demo Machine",
+  "container.lamiaui.demo_machine": "Demo Machine",
+  "gui.lamiaui.empty": "Empty"
+}

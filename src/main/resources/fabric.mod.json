@@ -1,0 +1,29 @@
+{
+    "schemaVersion": 1,
+    "id": "${mod_id}",
+    "version": "${mod_version}",
+    "name": "${mod_name}",
+    "description": "${mod_description}@golem.credits@",
+    "authors": [
+        "${mod_author}"
+    ],
+    "license": "${mod_license}",
+    "environment": "*",
+    "entrypoints": {
+        "golemcore:entry": [
+            "dev.lamia.ui.LamiaEntry",
+            "dev.lamia.ui.gametest.DemoEntry"
+        ],
+        "client": [
+            "dev.lamia.ui.platform.fabric.FabricClientInit",
+            "dev.lamia.ui.gametest.GalleryFabricEntry"
+        ]
+    },
+    "depends": {
+        "fabricloader": ">=${fabric_loader}",
+        "fabric-api": "*",
+        "golemcore": ">=${golemcore_floor}",
+        "minecraft": "${minecraft_range}",
+        "java": ">=${java_version}"
+    }
+}
