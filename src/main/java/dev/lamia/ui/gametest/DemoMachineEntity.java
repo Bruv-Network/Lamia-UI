@@ -1,10 +1,14 @@
 package dev.lamia.ui.gametest;
 
+import com.mojang.serialization.Codec;
+import dev.golem.core.data.BlockFields;
 import dev.golem.core.data.CompatBlockEntity;
 import dev.golem.core.data.DataIn;
 import dev.golem.core.data.DataOut;
 import dev.golem.core.data.Inventories;
 import dev.golem.core.world.ItemStacks;
+import dev.lamia.ui.menu.FluidAmount;
+import dev.lamia.ui.menu.FluidSlots;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.NonNullList;
 import net.minecraft.network.chat.Component;
@@ -17,10 +21,13 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.level.material.Fluids;
 
 /**
  * Moves one item from input to output each time progress fills. Progress grows by {@code speed} a tick while running,
- * so the screen has a server value, a player-set value and two actions to show.
+ * so the screen has a server value, a player-set value and two actions to show. Charge and a water tank are declared
+ * block fields, saved and synced by Golem Core, for the UI factory's demo.
  */
 public class DemoMachineEntity extends CompatBlockEntity implements Container, MenuProvider {
 
@@ -32,12 +39,41 @@ public class DemoMachineEntity extends CompatBlockEntity implements Container, M
     int speed = 2;
     boolean running = true;
     String name = "";
+    final BlockFields.Field<Integer> charge = fields().add("charge", Codec.INT, 0).saved().synced();
+    final BlockFields.Field<Long> water = fields().add("water", Codec.LONG, 0L).saved().synced();
+    static final long TANK = 4000L;
+    final FluidSlots.Tank tank = new FluidSlots.Tank() {
+        @Override
+        public FluidAmount contents() {
+            return water.get() == 0L ? FluidAmount.EMPTY : new FluidAmount(Fluids.WATER, water.get());
+        }
+
+        @Override
+        public long capacity() {
+            return TANK;
+        }
+
+        @Override
+        public long fill(Fluid fluid, long mb, boolean simulate) {
+            long moved = fluid == Fluids.WATER ? Math.min(mb, TANK - water.get()) : 0L;
+            if (!simulate) water.set(water.get() + moved);
+            return moved;
+        }
+
+        @Override
+        public long drain(long mb, boolean simulate) {
+            long moved = Math.min(mb, water.get());
+            if (!simulate) water.set(water.get() - moved);
+            return moved;
+        }
+    };
 
     public DemoMachineEntity(BlockPos pos, BlockState state) {
         super(DemoRegistry.MACHINE_ENTITY.get(), pos, state);
     }
 
     public static void serverTick(Level level, BlockPos pos, BlockState state, DemoMachineEntity machine) {
+        if (machine.running) machine.charge.set((machine.charge.get() + 1) % 1000);
         if (!machine.running || machine.items.get(INPUT).isEmpty()) return;
         machine.progress = Math.min(MAX_PROGRESS, machine.progress + machine.speed);
         if (machine.progress >= MAX_PROGRESS && machine.moveOne()) machine.progress = 0;

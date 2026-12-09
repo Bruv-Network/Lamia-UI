@@ -9,5 +9,6 @@ public final class DemoEntry implements ModEntry {
     public void declare() {
         DemoRegistry.init();
         MenuGameTests.init();
+        DemoUis.init();
     }
 }

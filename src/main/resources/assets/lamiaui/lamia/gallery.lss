@@ -29,6 +29,21 @@
     align-items: flex-end;
 }
 
+.vector-row {
+    gap: 8;
+    justify-content: center;
+}
+
+#dial, .vector-row > .pie {
+    width: 44;
+    height: 44;
+}
+
+.vector-row > .graph {
+    width: 96;
+    height: 44;
+}
+
 .scenes {
     justify-content: center;
 }
@@ -203,4 +218,68 @@
 .notes {
     height: 30;
     background: #00000080;
+}
+
+.tools-page, .editors-page {
+    flex-direction: column;
+    width: 220;
+    gap: 4;
+}
+
+.tools-page > split {
+    height: 60;
+}
+
+.tools-page tree {
+    background: #00000060;
+}
+
+.split-side {
+    padding: 3;
+    background: #00000030;
+}
+
+.editors-top {
+    gap: 4;
+    align-items: flex-start;
+}
+
+.editors-top > inspector {
+    flex-grow: 1;
+}
+
+.editors-page > textarea.code {
+    height: 40;
+}
+
+.actions-page {
+    flex-direction: column;
+    width: 220;
+    gap: 5;
+}
+
+.actions-page > .cards, .actions-page > .bins, .actions-page > .dialogs {
+    gap: 4;
+    flex-wrap: wrap;
+}
+
+.card {
+    padding: 3 5;
+    background: outline(#606060, 1), #c6c6c6;
+}
+
+.bin {
+    flex-grow: 1;
+    height: 22;
+    padding: 0 4;
+    align-items: center;
+    background: outline(#373737, 1), #8b8b8b;
+}
+
+.bin:drag-over {
+    background: outline(#ffffff, 1), #a0c0a0;
+}
+
+.actions-page > .dialogs > button {
+    width: auto;
 }

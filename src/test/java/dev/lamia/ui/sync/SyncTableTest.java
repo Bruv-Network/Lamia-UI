@@ -1,12 +1,14 @@
 package dev.lamia.ui.sync;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.Test;
 
 /** A server and a client table joined by plain lists, standing in for the network. */
@@ -181,5 +183,22 @@ class SyncTableTest {
         table.value("text", ValueCodec.STRING, () -> huge, "");
         assertThrows(IllegalStateException.class, table::collect);
         assertThrows(IllegalArgumentException.class, () -> noteAction().send(huge));
+    }
+
+    @Test
+    void requestsAreAnsweredInTheOrderTheyWereSent() throws Exception {
+        SyncTable onServer = new SyncTable(SyncTable.Side.SERVER), onClient = new SyncTable(SyncTable.Side.CLIENT);
+        onServer.request("twice", ValueCodec.INT, ValueCodec.INT, x -> x * 2);
+        SyncTable.SyncRequest<Integer, Integer> twice = onClient.request("twice", ValueCodec.INT, ValueCodec.INT, x -> {
+            throw new AssertionError("the client never runs the handler");
+        });
+        assertEquals(onServer.signature(), onClient.signature());
+        CompletableFuture<Integer> first = twice.send(21), second = twice.send(5);
+        assertEquals(0, onServer.receiveInput(onClient.drainInput(256)));
+        assertFalse(first.isDone(), "nothing answers before the server's next values");
+        onClient.receiveReplies(onServer.collectReplies());
+        assertEquals(42, first.get());
+        assertEquals(10, second.get());
+        assertTrue(onServer.collectReplies().isEmpty(), "an answer goes out once");
     }
 }

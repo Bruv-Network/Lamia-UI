@@ -62,6 +62,7 @@ dependencies {
     compileOnly("org.jspecify:jspecify:1.0.0")
 }
 apply(from = rootProject.file("gradle/dev-viewers.gradle.kts"))
+apply(from = rootProject.file("gradle/bench.gradle.kts"))
 
 extra["mc_version"] = mcVersion
 extra["java_version"] = javaVersion.toString()

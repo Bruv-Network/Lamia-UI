@@ -116,8 +116,8 @@ public class LamiaContainerScreen<M extends AbstractContainerMenu> extends Compa
     /**
      * The item sits one pixel inside the 18 px slot element, as vanilla's slot textures expect. Vanilla draws and hits
      * slots with no clip, so a slot is placed only where all of its item box shows: inside every
-     * {@code overflow: hidden} ancestor and under translations alone, and not under an open popup layer. Elsewhere it
-     * goes off screen.
+     * {@code overflow: hidden} ancestor and under translations alone, and not under an open popup layer or behind a
+     * modal one. Overlays, which the pointer passes through, hide nothing. Elsewhere it goes off screen.
      */
     private void placeSlots() {
         Set<Slot> placed = new HashSet<>();
@@ -130,8 +130,9 @@ public class LamiaContainerScreen<M extends AbstractContainerMenu> extends Compa
     private boolean underLayer(Slot slot) {
         int x = slot.x + leftPos, y = slot.y + topPos;
         for (Ui.Layer layer : ui.layers()) {
+            if (layer.isModal()) return true;
             Element content = layer.content();
-            if (content == null || !content.isShown()) continue;
+            if (layer.isOverlay() || content == null || !content.isShown()) continue;
             if (x + 16 > content.x() && x < content.x() + content.width() && y + 16 > content.y() && y < content.y() + content.height())
                 return true;
         }
@@ -173,7 +174,7 @@ public class LamiaContainerScreen<M extends AbstractContainerMenu> extends Compa
     @Override
     protected void extractOwnTooltip(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         laidOut = false;
-        if (!ui.layers().isEmpty()) {
+        if (!ui.layers().isEmpty() || ui.input().dragged() != null) {
             GuiDraw.pushMatrix(graphics);
             GuiDraw.aboveSlots(graphics);
             ui.paintLayers(new GuiPainter(graphics, font));

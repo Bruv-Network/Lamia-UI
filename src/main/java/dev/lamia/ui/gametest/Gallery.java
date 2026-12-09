@@ -14,20 +14,27 @@ import dev.golem.core.viewer.ViewerPlugins;
 import dev.golem.core.viewer.ViewerScreen;
 import dev.lamia.ui.LamiaUI;
 import dev.lamia.ui.element.Button;
+import dev.lamia.ui.element.ColorPicker;
 import dev.lamia.ui.element.Dropdown;
 import dev.lamia.ui.element.EnergyGauge;
 import dev.lamia.ui.element.FluidGauge;
 import dev.lamia.ui.element.Image;
 import dev.lamia.ui.element.Label;
 import dev.lamia.ui.element.ListView;
+import dev.lamia.ui.element.NbtEditor;
 import dev.lamia.ui.element.ProgressBar;
 import dev.lamia.ui.element.SceneView;
 import dev.lamia.ui.element.ScrollView;
+import dev.lamia.ui.element.SearchBox;
 import dev.lamia.ui.element.Slider;
+import dev.lamia.ui.element.SplitView;
 import dev.lamia.ui.element.TabView;
+import dev.lamia.ui.element.TagField;
 import dev.lamia.ui.element.TextArea;
 import dev.lamia.ui.element.TextField;
 import dev.lamia.ui.element.Toggle;
+import dev.lamia.ui.element.ToggleGroup;
+import dev.lamia.ui.element.TreeList;
 import dev.lamia.ui.engine.Element;
 import dev.lamia.ui.engine.Observable;
 import dev.lamia.ui.engine.Ui;
@@ -75,9 +82,13 @@ public final class Gallery {
         });
         HarnessQueryRegistry.register("lamiaui", (minecraft, params) -> tree(minecraft));
         HarnessQueryRegistry.registerWidgets(HarnessWidgets::add);
+        Bench.register();
+        ParityScreen.register();
+        Stress.register();
         ClientRegistrations.screens(s -> s.register(DemoRegistry.MENU.get(), DemoScreen::new));
         ViewerPlugins.register(DemoViewer.INSTANCE);
         DemoHud.register(TICKS);
+        DemoUiScreens.register();
         LamiaUI.LOG.info("Gallery registered on F8");
     }
 
@@ -89,6 +100,7 @@ public final class Gallery {
         out.addProperty("default_theme", StylesheetRegistry.get(StylesheetRegistry.DEFAULT_THEME).isPresent());
         out.addProperty("tick_subscribers", TICKS.subscriberCount());
         out.addProperty("shape_draws", GuiShapes.draws());
+        out.addProperty("shape_batches", GuiShapes.batches());
         out.addProperty("jei", Platform.isModLoaded("jei"));
         out.addProperty("rei", Platform.isModLoaded("roughlyenoughitems"));
         out.addProperty("emi", Platform.isModLoaded("emi"));
@@ -109,6 +121,7 @@ public final class Gallery {
         out.addProperty("focused", focused == null ? null : focused.toString());
         JsonArray nodes = new JsonArray();
         dump(ui.root(), nodes);
+        for (Ui.Layer layer : ui.layers()) if (layer.content() != null) dump(layer.content(), nodes);
         out.add("nodes", nodes);
         return out;
     }
@@ -121,6 +134,7 @@ public final class Gallery {
         node.addProperty("w", element.width());
         node.addProperty("h", element.height());
         node.addProperty("checked", element.hasState(PseudoState.CHECKED));
+        node.addProperty("drag_over", element.hasState(PseudoState.DRAG_OVER));
         node.addProperty("opacity", element.computedStyle().get(Properties.OPACITY));
         node.addProperty("scale", element.computedStyle().get(Properties.TRANSFORM).scale());
         if (element instanceof Label label) node.addProperty("text", label.text().getString());
@@ -130,6 +144,13 @@ public final class Gallery {
         if (element instanceof FluidGauge gauge) node.addProperty("value", gauge.fraction());
         if (element instanceof TextArea area) node.addProperty("value", area.value().get());
         if (element instanceof TabView tabs) node.addProperty("selected", tabs.selected().get());
+        if (element instanceof ToggleGroup<?> group) node.addProperty("value", String.valueOf(group.value().get()));
+        if (element instanceof TagField tags) node.addProperty("value", String.join(",", tags.tags().get()));
+        if (element instanceof ColorPicker color) node.addProperty("value", Integer.toHexString(color.value().get()));
+        if (element instanceof NbtEditor nbt) node.addProperty("value", nbt.value().get().toString());
+        if (element instanceof SearchBox<?> search) node.addProperty("open", search.isOpen());
+        if (element instanceof SplitView split) node.addProperty("value", split.ratio().get());
+        if (element instanceof TreeList<?> tree) node.addProperty("selected", String.valueOf(tree.selection().get()));
         if (element instanceof Dropdown<?> dropdown) {
             node.addProperty("value", String.valueOf(dropdown.value().get()));
             node.addProperty("open", dropdown.isOpen());
@@ -154,7 +175,10 @@ public final class Gallery {
         tabs.addClass("gallery-tabs");
         tabs.tab(Component.literal("Basics"), new Element().addClass("basics").add(features(), controls()))
                 .tab(Component.literal("Text & choice"), text())
-                .tab(Component.literal("Gauges & 3D"), gauges());
+                .tab(Component.literal("Gauges & 3D"), gauges())
+                .tab(Component.literal("Tools"), GalleryTools.tools())
+                .tab(Component.literal("Editors"), GalleryTools.editors())
+                .tab(Component.literal("Actions"), GalleryActions.actions());
         Element root = new Element().addClass("gallery-root").add(tabs);
         LamiaScreen screen = new LamiaScreen(Component.literal("Lamia UI gallery"), root);
         screen.ui().stylesheet("lamiaui:gallery");
@@ -228,6 +252,7 @@ public final class Gallery {
                 new Label("Gauges & 3D").addClass("title"),
                 new Element().addClass("gauge-row").add(water, energy, lava),
                 new Label("").bindText(filtered).addClass("hint"),
+                GalleryShapes.row(LEVEL),
                 new Element().addClass("scenes").add(scene()));
     }
 

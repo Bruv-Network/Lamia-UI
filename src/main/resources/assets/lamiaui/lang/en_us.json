@@ -6,5 +6,11 @@
   "key.category.lamiaui.debug": "Lamia UI (debug)",
   "block.lamiaui.demo_machine": "Lamia Demo Machine",
   "container.lamiaui.demo_machine": "Demo Machine",
-  "gui.lamiaui.empty": "Empty"
+  "gui.lamiaui.empty": "Empty",
+  "gui.lamiaui.search": "Search...",
+  "gui.lamiaui.add_tag": "Add tag",
+  "gui.lamiaui.nbt.key": "Key",
+  "gui.lamiaui.nbt.value": "Value (SNBT)",
+  "gui.lamiaui.nbt.add": "Add",
+  "gui.lamiaui.nbt.delete": "Delete"
 }

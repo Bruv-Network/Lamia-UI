@@ -7,8 +7,10 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 /**
- * Free drawing with vanilla's GUI graphics inside the content box, for content no element models, such as a
- * globe. Clipping and transforms from ancestors are already applied. Input arrives through ordinary listeners.
+ * Free drawing inside the content box, for content no element models, such as a globe or a dial. A {@link Painting}
+ * draws with the painter's shapes, which a world panel draws as geometry; a {@link Drawing} draws with vanilla's GUI
+ * graphics, which a world panel renders to a texture first. Clipping and transforms from ancestors are already
+ * applied. Input arrives through ordinary listeners.
  */
 public class Canvas extends Element {
 
@@ -17,15 +19,26 @@ public class Canvas extends Element {
         void draw(GuiGraphicsExtractor graphics, Font font, int x, int y, int width, int height);
     }
 
-    private final Drawing drawing;
+    @FunctionalInterface
+    public interface Painting {
+        void paint(Painter painter, int x, int y, int width, int height);
+    }
+
+    private final Painting painting;
 
     public Canvas(Drawing drawing) {
+        this((painter, x, y, width, height) -> {
+            if (painter instanceof ClientPainter client) client.gui(x, y, width, height, drawing);
+        });
+    }
+
+    public Canvas(Painting painting) {
         super("canvas");
-        this.drawing = drawing;
+        this.painting = painting;
     }
 
     @Override
     protected void paintContent(Painter painter, int x, int y, int width, int height) {
-        if (painter instanceof ClientPainter client) client.gui(x, y, width, height, drawing);
+        painting.paint(painter, x, y, width, height);
     }
 }

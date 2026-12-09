@@ -9,6 +9,8 @@ import java.util.List;
 public final class RecordingPainter implements Painter {
 
     public final List<String> calls = new ArrayList<>();
+    /** Counted apart from {@link #calls}, which tests compare whole. */
+    public int flushes;
 
     @Override
     public void fill(int x0, int y0, int x1, int y1, int argb) {
@@ -25,6 +27,18 @@ public final class RecordingPainter implements Painter {
                             int strokeColor) {
         calls.add("rounded " + (int) x0 + "," + (int) y0 + "," + (int) x1 + "," + (int) y1 + " r" + radii[0]
                 + " " + Integer.toHexString(top) + " stroke " + strokeWidth);
+    }
+
+    @Override
+    public void line(float x0, float y0, float x1, float y1, float width, boolean round, int argb) {
+        calls.add("line " + x0 + "," + y0 + "," + x1 + "," + y1 + " w" + width + (round ? " round " : " ")
+                + Integer.toHexString(argb));
+    }
+
+    @Override
+    public void arc(float cx, float cy, float outer, float inner, float start, float sweep, int argb) {
+        calls.add("arc " + cx + "," + cy + " r" + inner + "-" + outer + " from " + start + " by " + sweep + " "
+                + Integer.toHexString(argb));
     }
 
     @Override
@@ -67,5 +81,10 @@ public final class RecordingPainter implements Painter {
     @Override
     public void popOpacity() {
         calls.add("unopacity");
+    }
+
+    @Override
+    public void flush() {
+        flushes++;
     }
 }

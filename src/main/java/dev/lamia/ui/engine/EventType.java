@@ -17,6 +17,14 @@ public final class EventType<E extends UiEvent> {
     public static final EventType<CharEvent> CHAR = new EventType<>("char", true);
     public static final EventType<FocusEvent> FOCUS = new EventType<>("focus", false);
     public static final EventType<FocusEvent> BLUR = new EventType<>("blur", false);
+    /** A drag of {@link DragDrop#source} began, sent to the source. */
+    public static final EventType<DragEvent> DRAG_START = new EventType<>("drag-start", false);
+    /** The drag ended, dropped or not, sent to the source. */
+    public static final EventType<DragEvent> DRAG_END = new EventType<>("drag-end", false);
+    public static final EventType<DragEvent> DRAG_ENTER = new EventType<>("drag-enter", false);
+    public static final EventType<DragEvent> DRAG_LEAVE = new EventType<>("drag-leave", false);
+    /** The value was released over a target that accepts it, sent to that target. */
+    public static final EventType<DragEvent> DROP = new EventType<>("drop", true);
     public static final EventType<AnimationEvent> TRANSITION_END = new EventType<>("transition-end", true);
     public static final EventType<AnimationEvent> ANIMATION_END = new EventType<>("animation-end", true);
 

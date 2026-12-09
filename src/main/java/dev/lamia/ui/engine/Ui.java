@@ -44,6 +44,8 @@ public final class Ui {
     private final Set<Element> animating = new LinkedHashSet<>();
     private final List<Layer> layers = new ArrayList<>();
     private final List<Runnable> endings = new ArrayList<>();
+    /** Elements the placement pass placed, parents first, for their {@code onPlaced}. */
+    private final List<Element> placed = new ArrayList<>();
 
     /** The root fills the viewport unless its own inline style says otherwise. The UI starts open. */
     public Ui(Element root) {
@@ -75,11 +77,32 @@ public final class Ui {
      * it. Position the content with {@code position: absolute} and {@code left}/{@code top}.
      */
     public Layer openLayer(Element content, Element owner, Runnable onOutsidePress) {
+        return open(content, owner, onOutsidePress, Layer.POPUP);
+    }
+
+    /**
+     * A {@code layer.modal} above everything: the tree and older layers get no pointer input, Tab cycles inside it,
+     * and keys go to its content while nothing in it has focus. Style the layer to centre or dim.
+     */
+    public Layer openModal(Element content) {
+        Layer layer = open(content, null, null, Layer.MODAL);
+        layer.root.addClass("modal");
+        return layer;
+    }
+
+    /** A {@code layer.overlay} drawn above everything that the pointer passes through, for ghosts and toasts. */
+    public Layer openOverlay(Element content) {
+        Layer layer = open(content, null, null, Layer.OVERLAY);
+        layer.root.addClass("overlay");
+        return layer;
+    }
+
+    private Layer open(Element content, Element owner, Runnable onOutsidePress, int kind) {
         Element layerRoot = new Element("layer");
         layerRoot.style(Properties.WIDTH, Length.percent(100F));
         layerRoot.style(Properties.HEIGHT, Length.percent(100F));
         layerRoot.add(content);
-        Layer layer = new Layer(layerRoot, owner, onOutsidePress);
+        Layer layer = new Layer(layerRoot, owner, onOutsidePress, kind);
         layers.add(layer);
         layerRoot.attach(this);
         return layer;
@@ -91,14 +114,27 @@ public final class Ui {
 
     /** An open popup layer; {@link #close()} removes it and detaches its content. */
     public final class Layer {
+        private static final int POPUP = 0, MODAL = 1, OVERLAY = 2;
+
         private final Element root;
         private final Element owner;
         private final Runnable onOutsidePress;
+        private final int kind;
 
-        private Layer(Element root, Element owner, Runnable onOutsidePress) {
+        private Layer(Element root, Element owner, Runnable onOutsidePress, int kind) {
             this.root = root;
             this.owner = owner;
             this.onOutsidePress = onOutsidePress;
+            this.kind = kind;
+        }
+
+        public boolean isModal() {
+            return kind == MODAL;
+        }
+
+        /** Whether the pointer passes through it. */
+        public boolean isOverlay() {
+            return kind == OVERLAY;
         }
 
         public Element content() {
@@ -119,6 +155,12 @@ public final class Ui {
             for (Element e = element; e != null; e = e.parent()) if (e == root || e == owner) return true;
             return false;
         }
+    }
+
+    /** The root of the topmost modal layer, or null: what Tab and keys stay inside of. */
+    Element modalRoot() {
+        for (int i = layers.size() - 1; i >= 0; i--) if (layers.get(i).kind == Layer.MODAL) return layers.get(i).root;
+        return null;
     }
 
     boolean inLayer(Element element) {
@@ -234,8 +276,9 @@ public final class Ui {
             root.place(0, 0);
             for (Layer layer : layers) layer.root.place(0, 0);
             placementDirty = false;
-            root.placed();
-            for (Layer layer : List.copyOf(layers)) layer.root.placed();
+            List<Element> due = List.copyOf(placed);
+            placed.clear();
+            for (Element element : due) if (element.ui() == this) element.onPlaced();
             if (!layoutDirty && !placementDirty && !styleDirty) return;
         }
     }
@@ -271,6 +314,10 @@ public final class Ui {
         }
     }
 
+    void placed(Element element) {
+        placed.add(element);
+    }
+
     void markPlacementDirty() {
         placementDirty = true;
     }
@@ -283,19 +330,34 @@ public final class Ui {
 
     /** The tree alone, for a host that draws layers later, above what it draws itself. */
     public void paintTree(Painter painter) {
-        if (isOpen()) root.paint(painter);
+        if (!isOpen()) return;
+        root.paint(painter, viewport());
+        painter.flush();
+    }
+
+    /** The area painting can reach; elements wholly outside it are skipped. */
+    private float[] viewport() {
+        return new float[] {0F, 0F, width, height};
     }
 
     public void paintLayers(Painter painter) {
         if (!isOpen()) return;
-        for (Layer layer : List.copyOf(layers)) layer.root.paint(painter);
+        for (Layer layer : List.copyOf(layers)) layer.root.paint(painter, viewport());
+        input.paintGhost(painter);
+        painter.flush();
     }
 
-    /** The topmost element under the point: a layer's content first, then the tree. A layer's own root is clear. */
+    /**
+     * The topmost element under the point: a layer's content first, then the tree. A popup layer's own root is clear;
+     * a modal one's stops the search, and an overlay is never hit.
+     */
     public Element elementAt(float x, float y) {
         for (int i = layers.size() - 1; i >= 0; i--) {
-            Element hit = layers.get(i).root.elementAt(x, y);
-            if (hit != null && hit != layers.get(i).root) return hit;
+            Layer layer = layers.get(i);
+            if (layer.kind == Layer.OVERLAY) continue;
+            Element hit = layer.root.elementAt(x, y);
+            if (layer.kind == Layer.MODAL) return hit != null ? hit : layer.root;
+            if (hit != null && hit != layer.root) return hit;
         }
         return root.elementAt(x, y);
     }

@@ -2,6 +2,70 @@
 
 ## 0.1.0 (unreleased)
 
+Vector drawing:
+
+- `Painter.line`, `polyline` and `arc`: anti-aliased lines with butt or round ends, round-jointed polylines, and arcs of
+  a ring or disc (sectors, rings, discs), drawn by Golem Core's distance-field shapes on screens and in world panels.
+- Fills, gradients, text, rounded shapes, lines and arcs painted in a row draw as one Golem Core shape batch, pixel for
+  pixel as before (fills and text as vanilla draws them), at a fraction of the cost: 2000 a frame on 1.21.1, shapes and
+  fills from about 6 ms to 0.3 ms and text from 24 ms to 4 ms. `Painter.flush` draws what a painter holds back; `Ui`
+  calls it after each paint.
+- Textures join the batch too before 1.21.11, so a screen of themed controls on 1.21.1 or 1.20.1 is a few draw calls
+  instead of hundreds.
+- Painting skips subtrees that reach nothing on screen or inside the clips above them: a scroll view paints what shows,
+  not all its content. An element's reach is its box, its content's `contentReach` (a label's text running past it)
+  and its children's reach, cached until style, placement or content changes (`invalidateReach`). `Element.paint` is
+  final; custom drawing goes through `paintContent`.
+- A label keeps wrapped lines per width and the layout's latest answer to each kind of measure; a new text that gives
+  the same answers (a counter, a percentage of the same width) needs no layout pass.
+- `ProgressBar` paints its `.fill` where layout would put it instead of resizing it, so a moving bar needs no layout.
+- Text draws from Golem Core's glyph cache instead of through vanilla's font each frame, and batches no longer allocate
+  as they record: 2000 strings a frame on 1.21.1 from 2.7 ms to 1.2 ms, a still screen of 200 cards from 1.0 ms of
+  painting to 0.5, pixel for pixel as before.
+- Children's paint order is kept until a child is added, moved or removed or its z-index changes.
+- Layout is incremental. A label or other measured element whose content changes is asked again what the layout asked
+  it last pass, and only an ancestor whose answers change is laid out again; taffy's cache keeps eight answers per
+  kind of question instead of one, so untouched siblings answer from it; only moved subtrees are rounded and placed,
+  and `onPlaced` runs for the elements a pass placed. Every box comes out as taffy's own cache gives it
+  (`-Dlamia.layout.incremental=false` switches back). One changed title among 200 cards: layout from 17 ms to 0.06 ms
+  headless, a frame's update 0.07 ms in game.
+- At 200 cards in `UiStress`, a frame of bars and titles changing every tick went from about 50 ms (26.1) and 113 ms
+  (1.21.1) to about 3 ms, and a still screen on 1.21.1 from 63 ms to 2 ms. A `single` stress case rewrites one title a
+  frame.
+- Dev: the `DrawParity` scenario draws the same fills, text and textures with vanilla and with Lamia and compares every
+  pixel.
+- Dev: the `UiStress` scenario (`lamiaui_stress` query) times a scrolling grid of up to 500 cards made of Lamia's controls
+  under static, ticking, animated, hover and scroll workloads: update and paint time, frame time, allocation, layouts.
+- `Canvas(Painting)`: free drawing with the painter, which a world panel draws as geometry instead of through an
+  offscreen texture. `Canvas(Drawing)` still draws with vanilla's GUI graphics.
+- Dev: a dial, a pie and a line graph on the gallery's gauges page, a dial on the demo panel, and a draw bench (the
+  `DrawBench` scenario and `lamiaui_bench` query) with GemRender's canvas as a second backend on 1.21.1 NeoForge
+  (`-Pbench=gemrender`).
+
+Opening UIs, syncing data, more components:
+
+- `Uis.block`, `Uis.item`, `Uis.player`: container UIs with no menu class. A declaration runs on both sides and
+  declares the menu's values, actions, requests and slots (`UiMenu`); `UiScreens.register` builds the tree on the client;
+  `Uis.open` opens one for a block, the item in a hand or the player. One shared menu type, opened with the UI's id.
+- Menu requests (`request(name, codec, resultCodec, handler)`): the client's `send` returns a future the server's answer
+  completes, carried with the next values.
+- Block entity fields from Golem Core (`fields().add(...).saved().synced()`) bind to elements through `Fields.observe`.
+- `FluidSlot` and `FluidSlots`: a tank filled and emptied with any fluid container on the cursor.
+- Components: `SplitView`, `ToggleGroup`, `TreeList` (virtualised), `SearchBox`, `TagField`, `ColorPicker`,
+  `CodeEditor` (gutter, Tab, a highlighter), `NbtEditor` (SNBT), `PropertyInspector`, `Templates`.
+- Dev: the gallery's Tools and Editors pages, `/lamiaui_demo block|item|player`, the `Components` and `FactoryUis`
+  scenarios and three more GameTests.
+
+Interaction patterns and entities:
+
+- `DragDrop.source` and `DragDrop.target`: drag a value from one element to another. `:dragging` and `:drag-over`
+  style both ends, a ghost follows the pointer, Escape cancels, and a click stays a click under 4 pixels.
+- `ContextMenu` (with submenus, separators, keys), `Dialog` (message, confirm, prompt, choose; modal) and `Toasts`.
+- `Ui.openModal` and `Ui.openOverlay`: layers that block everything behind them, or that the pointer passes through.
+- `Uis.entity`: a factory UI on any entity, closed once it is gone or out of reach. Entity fields from Golem Core
+  (`EntityFields.declare(...).saved().synced()`) bind through `Fields.observe` like block entity fields.
+- Dev: the gallery's Actions page, `/lamiaui_demo entity <target>`, the `Interactions` scenario, two more GameTests.
+
 Trees outside screens:
 
 - `LamiaHud.add(namespace, path, root)`: a tree on the in-game HUD, built at its first draw and open only while shown

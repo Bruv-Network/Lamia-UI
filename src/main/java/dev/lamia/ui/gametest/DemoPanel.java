@@ -30,7 +30,7 @@ import net.minecraft.world.level.block.state.BlockState;
 
 /**
  * A Lamia panel on the north face of every demo machine: a button and its count, an item, rounded shapes, a list
- * longer than its box, a canvas and a 3D scene, so world drawing, clipping and crosshair input can be checked.
+ * longer than its box, a canvas, a dial and a 3D scene, so world drawing, clipping and crosshair input can be checked.
  */
 final class DemoPanel {
 
@@ -55,7 +55,7 @@ final class DemoPanel {
                 new Label("Demo panel").addClass("title"),
                 new Element().addClass("row").add(press, count),
                 new Element().addClass("row").add(new ItemView(new ItemStack(Items.DIAMOND)), new Element().addClass("pill"),
-                        canvas, scene()),
+                        canvas, GalleryShapes.dial(() -> 0.6F).id("dial"), scene()),
                 list));
         panel = new WorldPanel(root, WIDTH, HEIGHT).stylesheet("lamiaui:demo_panel").onFace(pos, Direction.NORTH, PIXELS_PER_BLOCK);
     }

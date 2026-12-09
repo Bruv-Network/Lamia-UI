@@ -329,3 +329,345 @@ scene {
     flex-shrink: 0;
     background: #00000040;
 }
+
+/* Two panes and the bar between them. */
+split {
+    align-items: stretch;
+    min-height: 0;
+}
+
+split.vertical {
+    flex-direction: column;
+}
+
+split > .pane {
+    flex-shrink: 0;
+    min-width: 0;
+    min-height: 0;
+}
+
+split > .rest {
+    flex-grow: 1;
+    flex-shrink: 1;
+}
+
+divider {
+    width: 4;
+    flex-shrink: 0;
+    background: #00000040;
+}
+
+split.vertical > divider {
+    width: auto;
+    height: 4;
+}
+
+divider:hover, divider:active {
+    background: #ffffff60;
+}
+
+/* One choice among several, the chosen one pressed in. */
+togglegroup {
+    gap: 1;
+}
+
+option {
+    height: 20;
+    padding: 0 6;
+    justify-content: center;
+    align-items: center;
+    background: nine-slice(lamiaui:textures/gui/button.png, 16, 16, 3);
+}
+
+option:hover {
+    background: nine-slice(lamiaui:textures/gui/button_highlighted.png, 16, 16, 3);
+}
+
+option:checked {
+    background: nine-slice(lamiaui:textures/gui/button_disabled.png, 16, 16, 2);
+}
+
+option > label {
+    color: #ffffff;
+    text-shadow: true;
+    white-space: nowrap;
+}
+
+option:checked > label {
+    color: #ffffa0;
+}
+
+/* A tree: the list's rows with an open/close mark before each branch. */
+tree {
+    flex-direction: column;
+    min-height: 0;
+}
+
+tree > list {
+    flex-grow: 1;
+}
+
+tree row > .arrow {
+    width: 8;
+    color: #a0a0a0;
+}
+
+/* A field whose matches drop down in the shared popup style. */
+search {
+    align-items: stretch;
+}
+
+/* Tags as chips, then the field that adds them. */
+tagfield {
+    flex-wrap: wrap;
+    gap: 2;
+    align-items: center;
+}
+
+tagfield > .chips {
+    flex-wrap: wrap;
+    gap: 2;
+}
+
+chip {
+    height: 12;
+    padding: 0 3;
+    gap: 3;
+    align-items: center;
+    background: sdf(#3c44aa, 3);
+}
+
+chip > label {
+    color: #ffffff;
+}
+
+chip > .remove {
+    color: #c0c0ff;
+}
+
+chip > .remove:hover {
+    color: #ffffff;
+}
+
+.tag-input {
+    flex-grow: 1;
+    min-width: 40;
+}
+
+/* A colour: saturation and value square, hue bar, alpha bar, swatch and hex. */
+colorpicker {
+    flex-direction: column;
+    gap: 3;
+    padding: 3;
+}
+
+colorpicker > .picker-top, colorpicker > .picker-bottom {
+    gap: 3;
+    align-items: center;
+}
+
+colorpicker .square {
+    width: 64;
+    height: 64;
+}
+
+colorpicker .hue {
+    width: 8;
+    height: 64;
+}
+
+colorpicker > .alpha {
+    width: 75;
+    height: 6;
+}
+
+colorpicker .swatch {
+    width: 16;
+    height: 16;
+    flex-shrink: 0;
+}
+
+colorpicker textfield {
+    width: 56;
+}
+
+/* Code: the text area's frame with a gutter for line numbers. */
+textarea.code {
+    color: #d4d4d4;
+}
+
+/* An NBT tree above the field that edits its selection. */
+nbteditor {
+    flex-direction: column;
+    gap: 3;
+}
+
+nbteditor > tree {
+    height: 80;
+    background: #00000060;
+}
+
+nbteditor > .nbt-edit, nbteditor > .nbt-actions {
+    gap: 3;
+}
+
+nbteditor .error {
+    color: #ff6060;
+}
+
+/* Named properties, one row each. */
+inspector {
+    flex-direction: column;
+    gap: 2;
+}
+
+property {
+    align-items: center;
+    gap: 6;
+}
+
+property > .name {
+    width: 60;
+    flex-shrink: 0;
+}
+
+property > .editor {
+    flex-grow: 1;
+}
+
+.color-swatch {
+    height: 14;
+    background: outline(#000000, 1);
+}
+
+popup.color-popup {
+    background: outline(#a0a0a0, 1), #303030;
+}
+
+/* A tank in a slot frame, clicked with fluid containers. */
+fluid.fluid-slot {
+    width: 18;
+    height: 18;
+    padding: 1;
+    background: sprite(lamiaui:textures/gui/slot.png, 18, 18);
+}
+
+/* A dragged value's source, and a target under it that takes the value. */
+:dragging {
+    opacity: 0.5;
+}
+
+:drag-over {
+    background: outline(#ffffff, 1), #ffffff30;
+}
+
+/* A right-click menu, in the dropdown's popup colours. */
+menu {
+    flex-direction: column;
+    padding: 1;
+    min-width: 60;
+    background: outline(#a0a0a0, 1), #101010;
+}
+
+menu-item {
+    height: 12;
+    padding: 0 4;
+    gap: 8;
+    align-items: center;
+}
+
+menu-item:checked {
+    background: #ffffff40;
+}
+
+menu-item > label {
+    flex-grow: 1;
+    color: #ffffff;
+    text-shadow: true;
+    white-space: nowrap;
+}
+
+menu-item:disabled > label {
+    color: #707070;
+}
+
+menu-item > .arrow {
+    flex-grow: 0;
+}
+
+menu-separator {
+    height: 1;
+    margin: 2 2;
+    background: #a0a0a0;
+}
+
+/* A modal layer dims the screen and centres its dialog. */
+layer.modal {
+    justify-content: center;
+    align-items: center;
+    background: #101010a0;
+}
+
+dialog {
+    flex-direction: column;
+    gap: 6;
+    min-width: 140;
+    max-width: 260;
+    background: nine-slice(lamiaui:textures/gui/panel.png, 16, 16, 4);
+    padding: 7;
+}
+
+dialog > .dialog-title {
+    color: #404040;
+}
+
+dialog > .dialog-body {
+    flex-direction: column;
+    gap: 4;
+}
+
+dialog > .dialog-body > label {
+    white-space: normal;
+}
+
+dialog > .dialog-body > .dialog-list {
+    height: 72;
+}
+
+dialog > .dialog-buttons {
+    justify-content: flex-end;
+    gap: 4;
+}
+
+/* Toasts stack upwards from the bottom right corner. */
+toasts {
+    position: absolute;
+    right: 4;
+    bottom: 4;
+    flex-direction: column-reverse;
+    align-items: flex-end;
+    gap: 3;
+}
+
+toast {
+    padding: 4 6;
+    max-width: 200;
+    background: outline(#a0a0a0, 1), #101010e0;
+}
+
+toast > label {
+    color: #ffffff;
+    text-shadow: true;
+}
+
+toast.success {
+    background: outline(#55ff55, 1), #101010e0;
+}
+
+toast.warning {
+    background: outline(#ffaa00, 1), #101010e0;
+}
+
+toast.error {
+    background: outline(#ff5555, 1), #101010e0;
+}

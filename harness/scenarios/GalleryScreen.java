@@ -174,6 +174,15 @@ public class GalleryScreen implements Scenario {
             if (name.startsWith("fluid.horizontal")) lava = n.getAsJsonObject().get("value").getAsFloat();
         }
         Expect.that(Math.abs(lava - 0.625F) < 0.001F, "2500 of 4000 mB fills five eighths: " + lava);
+        Expect.equal(44, node(tree, "canvas#dial").get("w").getAsInt(), "the vector dial is laid out from gallery.lss");
+        Expect.equal(96, node(tree, "canvas.graph").get("w").getAsInt(), "the line graph is laid out from gallery.lss");
+        JsonObject before = query(c);
+        c.waitTicks(2);
+        JsonObject after = query(c);
+        long shapes = after.get("shape_draws").getAsLong() - before.get("shape_draws").getAsLong();
+        long batches = after.get("shape_batches").getAsLong() - before.get("shape_batches").getAsLong();
+        Expect.that(shapes > 40, "the dial, pie and graph draw their lines and arcs every frame: " + shapes);
+        Expect.that(shapes >= 5 * batches, "shapes in a row draw as one batch: " + shapes + " shapes in " + batches + " batches");
 
         JsonObject scene = node(tree, "scene");
         int cx = scene.get("x").getAsInt() + scene.get("w").getAsInt() / 2, cy = scene.get("y").getAsInt() + scene.get("h").getAsInt() / 2;

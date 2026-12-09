@@ -44,6 +44,10 @@ public final class WorldPainter implements ClientPainter {
         void write(PoseStack.Pose pose, VertexConsumer buffer);
     }
 
+    private interface ShapeWrite {
+        void write(PoseStack.Pose pose, VertexConsumer buffer, float[] clip);
+    }
+
     /** One layer under one transform and depth; sprites and glyphs are pre-transformed, so theirs is identity. */
     private record Run(PanelQuads.Layer layer, Matrix3x2f transform, List<Write> writes, float z) {}
 
@@ -161,12 +165,28 @@ public final class WorldPainter implements ClientPainter {
     @Override
     public void roundedRect(float x0, float y0, float x1, float y1, float[] radii, int top, int bottom, float strokeWidth,
                             int strokeColor) {
-        Matrix3x2f under = new Matrix3x2f(transform);
-        float[] local = inverse(clip, under);
         int t = Colors.multiplyAlpha(top, opacity), b = Colors.multiplyAlpha(bottom, opacity);
         int s = Colors.multiplyAlpha(strokeColor, opacity);
-        run(PanelQuads.shapes(), under).add((p, buffer) ->
-                GuiShapes.world(buffer, p, x0, y0, x1, y1, radii, t, b, strokeWidth, s, local));
+        shape((p, buffer, local) -> GuiShapes.world(buffer, p, x0, y0, x1, y1, radii, t, b, strokeWidth, s, local));
+    }
+
+    @Override
+    public void line(float x0, float y0, float x1, float y1, float width, boolean round, int argb) {
+        int color = Colors.multiplyAlpha(argb, opacity);
+        shape((p, buffer, local) -> GuiShapes.worldLine(buffer, p, x0, y0, x1, y1, width, round, color, local));
+    }
+
+    @Override
+    public void arc(float cx, float cy, float outer, float inner, float start, float sweep, int argb) {
+        int color = Colors.multiplyAlpha(argb, opacity);
+        shape((p, buffer, local) -> GuiShapes.worldArc(buffer, p, cx, cy, outer, inner, start, sweep, color, local));
+    }
+
+    /** Queues a distance-field shape under the current transform, given the clip in that transform's space. */
+    private void shape(ShapeWrite write) {
+        Matrix3x2f under = new Matrix3x2f(transform);
+        float[] local = inverse(clip, under);
+        run(PanelQuads.shapes(), under).add((p, buffer) -> write.write(p, buffer, local));
     }
 
     /** Below alpha 4 vanilla's legacy text rule would draw the text opaque, so faded-out text is skipped instead. */

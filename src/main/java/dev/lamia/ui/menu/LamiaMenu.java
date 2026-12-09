@@ -7,6 +7,7 @@ import dev.lamia.ui.sync.SyncTable;
 import dev.lamia.ui.sync.ValueCodec;
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import net.minecraft.server.level.ServerPlayer;
@@ -54,6 +55,12 @@ public abstract class LamiaMenu extends CompatContainerMenu {
         return sync.writable(name, codec, source, apply, accept, initial);
     }
 
+    /** A request the screen sends and the server answers: {@code handler} runs on the server, its result returns. */
+    protected <A, R> SyncTable.SyncRequest<A, R> request(String name, ValueCodec<A> codec, ValueCodec<R> resultCodec,
+                                                         Function<A, R> handler) {
+        return sync.request(name, codec, resultCodec, handler);
+    }
+
     /** A request the screen sends; {@code handler} runs on the server while the menu is still valid. */
     protected <A> SyncTable.SyncAction<A> action(String name, ValueCodec<A> codec, Consumer<A> handler) {
         return sync.action(name, codec, handler);
@@ -79,11 +86,16 @@ public abstract class LamiaMenu extends CompatContainerMenu {
 
     private void sendChanges() {
         if (!(player instanceof ServerPlayer server)) return;
-        List<SyncTable.Change> changes = sync.collect();
-        for (int from = 0; from < changes.size(); from += SyncTable.MAX_ENTRIES) {
-            List<SyncTable.Change> part = changes.subList(from, Math.min(changes.size(), from + SyncTable.MAX_ENTRIES));
-            GolemNetwork.sendToPlayer(server, MenuSyncPayload.CODEC, new MenuSyncPayload(containerId, sync.signature(), part));
+        List<SyncTable.Change> changes = sync.collect(), replies = sync.collectReplies();
+        int size = Math.max(changes.size(), replies.size());
+        for (int from = 0; from < size; from += SyncTable.MAX_ENTRIES) {
+            GolemNetwork.sendToPlayer(server, MenuSyncPayload.CODEC, new MenuSyncPayload(containerId, sync.signature(),
+                    part(changes, from), part(replies, from)));
         }
+    }
+
+    private static List<SyncTable.Change> part(List<SyncTable.Change> all, int from) {
+        return from >= all.size() ? List.of() : all.subList(from, Math.min(all.size(), from + SyncTable.MAX_ENTRIES));
     }
 
     /**
@@ -107,7 +119,9 @@ public abstract class LamiaMenu extends CompatContainerMenu {
                         getClass().getName());
             }
         }
-        if (!mismatched) sync.receive(payload.changes());
+        if (mismatched) return;
+        sync.receive(payload.changes());
+        sync.receiveReplies(payload.replies());
     }
 
     /** Server: input for a menu the player no longer has open, or one now invalid, is dropped. */

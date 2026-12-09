@@ -18,7 +18,9 @@ import java.util.List;
  */
 public final class LayoutTree {
 
-    private final TaffyTree tree = new TaffyTree();
+    /** {@code -Dlamia.layout.incremental=false} lays out with taffy's own cache, to tell a suspected bug apart. */
+    private final TaffyTree tree = Boolean.parseBoolean(System.getProperty("lamia.layout.incremental", "true"))
+            ? new IncrementalTree() : new TaffyTree();
 
     public LayoutTree() {
         tree.enableRounding();
@@ -52,13 +54,24 @@ public final class LayoutTree {
 
         /** Content changed size (text edited); the next {@link #compute} measures again. */
         public void markDirty() {
-            tree.markDirty(id);
+            if (tree instanceof IncrementalTree incremental) incremental.markContentChanged(id);
+            else tree.markDirty(id);
         }
 
         public void setChildren(List<Node> children) {
             NodeId[] ids = new NodeId[children.size()];
             for (int i = 0; i < ids.length; i++) ids[i] = children.get(i).id;
             tree.setChildren(id, ids);
+        }
+
+        /** Whether this node or one below it has a new layout since {@link #placed}. */
+        public boolean moved() {
+            return tree.needsVisit(id);
+        }
+
+        /** Everything under this node has been placed from its current layout. */
+        public void placed() {
+            tree.acknowledgeSubtree(id);
         }
 
         public void remove() {

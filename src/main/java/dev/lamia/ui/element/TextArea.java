@@ -146,7 +146,8 @@ public class TextArea extends Element {
             int start = editor.lineStart(line);
             String content = editor.line(line);
             int ly = y + line * lineHeight - sy;
-            painter.text(line(font, content), x - sx, ly, color, shadow);
+            FormattedCharSequence styled = styledLine(line, content);
+            painter.text(new FontLine(styled, font.width(styled)), x - sx, ly, color, shadow);
             if (editor.hasSelection() && selStart <= start + content.length() && selEnd >= start) {
                 int a = font.width(content.substring(0, Math.max(0, selStart - start))) - sx;
                 int b = selEnd > start + content.length() ? font.width(content) + 4 - sx
@@ -323,9 +324,9 @@ public class TextArea extends Element {
         return line.length();
     }
 
-    private static FontLine line(Font font, String text) {
-        FormattedCharSequence sequence = FormattedCharSequence.forward(text, Style.EMPTY);
-        return new FontLine(sequence, font.width(sequence));
+    /** Line {@code index}'s text as drawn; a subclass colours it, keeping every character. */
+    protected FormattedCharSequence styledLine(int index, String text) {
+        return FormattedCharSequence.forward(text, Style.EMPTY);
     }
 
     private static Font font() {

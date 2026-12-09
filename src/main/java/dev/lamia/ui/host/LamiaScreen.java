@@ -58,7 +58,7 @@ public class LamiaScreen extends CompatScreen implements ViewerScreen {
         ui.update();
         GuiPainter painter = new GuiPainter(graphics, font);
         ui.paintTree(painter);
-        if (!ui.layers().isEmpty()) {
+        if (!ui.layers().isEmpty() || ui.input().dragged() != null) {
             // Up to 1.21.1 the GUI orders by depth, and text sits a little above its own plane.
             GuiDraw.pushMatrix(graphics);
             GuiDraw.nextStratum(graphics);

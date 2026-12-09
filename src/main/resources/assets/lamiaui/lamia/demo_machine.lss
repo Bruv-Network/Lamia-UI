@@ -58,3 +58,8 @@
     height: 18;
     background: sprite(lamiaui:textures/gui/slot.png, 18, 18);
 }
+
+/* The UI factory's demos: their buttons fit their text. */
+.controls > #ask, .controls > #reset {
+    width: auto;
+}
