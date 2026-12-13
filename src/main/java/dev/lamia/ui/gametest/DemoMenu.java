@@ -1,6 +1,7 @@
 package dev.lamia.ui.gametest;
 
 import dev.golem.core.world.Compat;
+import dev.golem.core.world.CompatSlot;
 import dev.lamia.ui.menu.FluidAmount;
 import dev.lamia.ui.menu.LamiaMenu;
 import dev.lamia.ui.sync.SyncTable;
@@ -51,8 +52,8 @@ public class DemoMenu extends LamiaMenu {
         this.machine = machine;
         this.access = access;
         Container slots = machine != null ? machine : new SimpleContainer(MACHINE_SLOTS);
-        addSlot(new Slot(slots, DemoMachineEntity.INPUT, 0, 0));
-        addSlot(new Slot(slots, DemoMachineEntity.OUTPUT, 0, 0) {
+        addSlot(new CompatSlot(slots, DemoMachineEntity.INPUT, 0, 0, CompatSlot.Section.INPUT));
+        addSlot(new CompatSlot(slots, DemoMachineEntity.OUTPUT, 0, 0, CompatSlot.Section.RESULT) {
             @Override
             public boolean mayPlace(ItemStack stack) {
                 return false;

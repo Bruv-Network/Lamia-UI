@@ -11,6 +11,8 @@
   "retentionHours": 10,
   "allNodesMaxClients": 6,
   "nodes": [
+    {"name": "26.4-neoforge", "minecraft": "26.4", "loader": "neoforge", "port": 47673, "packFormat": 104, "java": 25},
+    {"name": "26.4-fabric", "minecraft": "26.4", "loader": "fabric", "port": 47674, "packFormat": 104, "java": 25},
     {"name": "26.3-neoforge", "minecraft": "26.3", "loader": "neoforge", "port": 47661, "packFormat": 97, "java": 25},
     {"name": "26.3-fabric", "minecraft": "26.3", "loader": "fabric", "port": 47662, "packFormat": 97, "java": 25},
     {"name": "26.2-neoforge", "minecraft": "26.2", "loader": "neoforge", "port": 47663, "packFormat": 88, "java": 25},

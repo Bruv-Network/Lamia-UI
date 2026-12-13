@@ -81,7 +81,7 @@ final class StressScreen extends LamiaScreen {
                 cards.get(i).title().set(Component.literal("Card " + i + " " + Math.round(value * 100) + "%"));
             }
         }
-        if (spec.has("single")) cards.get(0).title().set(Component.literal("Card 0 " + "|".repeat(frame % 12)));
+        if (spec.has("single") && !cards.isEmpty()) cards.get(0).title().set(Component.literal("Card 0 " + "|".repeat(frame % 12)));
         if (spec.has("hover")) {
             ui.input().pointerMove(frame * 7 % Math.max(1, width), frame * 3 % Math.max(1, height));
         } else {

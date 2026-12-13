@@ -18,6 +18,7 @@ plugins {
 
 // Every node Golem Core supports. Keep in step with ../Golem-Core/settings.gradle.kts.
 val nodes = listOf(
+    "26.4" to listOf("fabric", "neoforge"),
     "26.3" to listOf("fabric", "neoforge"),
     "26.2" to listOf("fabric", "neoforge"),
     "26.1" to listOf("fabric", "neoforge"),

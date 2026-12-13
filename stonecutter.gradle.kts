@@ -38,5 +38,10 @@ stonecutter parameters {
             replace("minecraft.setScreen(", "minecraft.gui.setScreen(")
             replace("minecraft.screen", "minecraft.gui.screen()")
         }
+        // 26.4 commands take vanilla's serializable argument types and reject plain Brigadier ones, as Golem Core's
+        // rules handle for its own commands. A forward rule.
+        string(current.parsed >= "26.4") {
+            replace("StringArgumentType.greedyString(", "net.minecraft.commands.arguments.StringArgument.greedyString(")
+        }
     }
 }

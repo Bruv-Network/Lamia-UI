@@ -1,3 +1,8 @@
+import net.fabricmc.loom.LoomGradleExtension
+import net.fabricmc.loom.configuration.providers.minecraft.library.LibraryProcessor
+import net.fabricmc.loom.configuration.providers.minecraft.library.LibraryProcessorManager
+import net.fabricmc.loom.configuration.providers.minecraft.library.processors.LWJGL3UpgradeLibraryProcessor
+
 plugins {
     id("java-library")
     id("dev.kikugie.loom-back-compat")
@@ -55,6 +60,20 @@ extra["java_version"] = javaVersion.toString()
 extra["bundle.nest"] = "include"
 apply(from = rootProject.file("gradle/lamia.gradle.kts"))
 apply(from = rootProject.file("gradle/dev-viewers.gradle.kts"))
+
+// Loom 1.16's LWJGL 3 upgrade check cannot parse 26.4's "3.4.3-mojang" and fails setup; 26.4 ships a current
+// LWJGL, so the step has nothing to do there. Same workaround as Golem Core's Fabric script.
+if (stonecutter.eval(mcVersion, ">=26.4")) {
+    (loom as LoomGradleExtension).libraryProcessors.set(LibraryProcessorManager.DEFAULT_LIBRARY_PROCESSORS.map { factory ->
+        LibraryProcessorManager.LibraryProcessorFactory { platform, context ->
+            val processor = factory.apply(platform, context)
+            if (processor !is LWJGL3UpgradeLibraryProcessor) processor
+            else object : LibraryProcessor(platform, context) {
+                override fun getApplicationResult() = ApplicationResult.DONT_APPLY
+            }
+        }
+    })
+}
 
 loom {
     runs {

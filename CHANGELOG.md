@@ -2,6 +2,20 @@
 
 ## 0.1.0 (unreleased)
 
+Minecraft 26.4:
+
+- Supported versions: 26.4, 26.3, 26.2, 26.1, 1.21.11 and 1.21.1 on Fabric and NeoForge, 1.20.1 on Fabric and Forge.
+  26.4 runs on Fabric Loader 0.20.1 with Fabric API 0.169.2 and on NeoForge 26.4.0.25-beta.
+- Machine slots are Golem Core `CompatSlot`s with 26.4's slot sections: `UiMenu.slot(container, index)` gives a
+  container slot; the demo machine's input and output are input and result slots.
+- Golem Core: `CompatSlot` (a slot with 26.4's section, ignored before 26.4) and `FormattedTexts.visit` (a text's
+  styled runs, across 26.4's rename to `visitUnbounded`).
+- Dev: `/lamiaui_demo player` takes vanilla's serializable string argument on 26.4, which rejects Brigadier's own.
+- Golem Core fixes found in game on 26.4: container screens drew no tree (the background hook was never called) and
+  moved slots were clicked at their opening positions. `Gpu.finish` replaces the draw bench's `glFinish`, which
+  aborted the 26.4 client (no OpenGL context).
+- Dev: the stress benchmark's `single` workload no longer fails on a grid of 0 cards.
+
 Vector drawing:
 
 - `Painter.line`, `polyline` and `arc`: anti-aliased lines with butt or round ends, round-jointed polylines, and arcs of

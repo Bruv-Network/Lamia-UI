@@ -2,6 +2,7 @@ package dev.lamia.ui.menu;
 
 import dev.golem.core.data.Tags;
 import dev.golem.core.world.Compat;
+import dev.golem.core.world.CompatSlot;
 import dev.lamia.ui.sync.SyncTable;
 import dev.lamia.ui.sync.ValueCodec;
 import java.util.ArrayList;
@@ -92,7 +93,7 @@ public class UiMenu extends LamiaMenu {
 
     /** A slot of the machine's container; the screen places it under an {@code ItemSlot}. */
     public Slot slot(Container container, int index) {
-        return slot(new Slot(container, index, 0, 0));
+        return slot(new CompatSlot(container, index, 0, 0, CompatSlot.Section.CONTAINER));
     }
 
     /** A machine slot of the declaration's own kind (an output that refuses items, a filtered input). */

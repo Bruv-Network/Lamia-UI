@@ -1,7 +1,7 @@
 # Lamia UI: notes for agents
 
 The shared rules are in `../AGENTS.md`; this file adds what is specific to Lamia UI. It is a retained-mode UI
-framework in the vein of LDLib2, built on Golem Core, on every Golem Core node (26.3/26.2/26.1 and 1.21.11/1.21.1
+framework in the vein of LDLib2, built on Golem Core, on every Golem Core node (26.4/26.3/26.2/26.1 and 1.21.11/1.21.1
 on Fabric and NeoForge, 1.20.1 on Fabric and Forge).
 
 ## Layout
@@ -47,6 +47,9 @@ The design decisions and milestones are in the approved plan; the short form:
 - Lamia's stylesheet folder is `lamia/`, not LDLib2's `lss/`, so the two never parse each other's sheets.
 - **Key codes are compared through vanilla's `InputConstants` names**, never as numbers: 26.3's codes are SDL's
   (Tab is 43 there, 258 elsewhere). Modifiers and text shortcuts come from Golem Core's `KeyInput`.
+- **Menu slots are Golem Core `CompatSlot`s**, never `new Slot(...)`: 26.4's constructor takes a section. Command
+  arguments on 26.4 must be vanilla's serializable ones; `stonecutter.gradle.kts` maps Brigadier's `greedyString`, as
+  Golem Core maps its own. `build.fabric.gradle.kts` skips Loom 1.16's LWJGL upgrade step on 26.4, as Golem Core does.
 - **A scrolling element or the row holding it needs `min-height: 0`.** CSS's automatic minimum size otherwise lets
   content push it taller; a `ListView` then pools more rows and grows again. The theme sets it on `scroll` and
   `list`; a container that should shrink below its content (World Radio's `.main`) sets it too.
@@ -141,12 +144,12 @@ The design decisions and milestones are in the approved plan; the short form:
 | Check | Expected |
 |---|---|
 | `./gradlew :<node>:test` | 106 tests, 0 failures, on every node |
-| `:<node>:runGameTestServer` (NeoForge, Forge), `:<node>:runGametest` (Fabric) | the 8 `lamiaui:*` tests pass (menu sync, block fields, entity fields, factory requests, fluid slot, entity UI); 26.x and 1.21.11 report 9 required (vanilla adds one), older nodes 8 |
+| `:<node>:runGameTestServer` (NeoForge, Forge), `:<node>:runGametest` (Fabric) | the 8 `lamiaui:*` tests pass (menu sync, block fields, entity fields, factory requests, fluid slot, entity UI); 26.x and 1.21.11 report 9 required (vanilla adds one), older nodes 8. 26.4 and 26.3 on both loaders: 9 of 9 |
 | `checkHeadlessEngine` log line | `53 files clean` (grows with the engine) |
 | Client log after resource load | `Loaded 6 stylesheets with 239 rules (0 problems); default theme present` in dev (`gallery`, `demo_machine`, `demo_panel`, `demo_hud` and `stress` are dev-only; a release jar loads 1) |
 | `harness run GalleryScreen.java` | panel 220 wide; every control driven; rounded shapes drawn, keyframes advancing, hover transition to scale 1.3 and back; text area, dropdown in a layer (closes on pick and outside press), lava tank 0.625, dial 44 and graph 96 wide drawing lines and arcs each frame, at least 5 shapes a batch, scene picks and turns; 1 tick binding after reopen; `gallery`, `motion`, `controls`, `dropdown`, `text`, `gauges` screenshots |
 | `harness run UiStress.java` (`up --show`, `STRESS_CARDS=0,50,200,500`) | every case reports; about 20 elements a card. 2026-12-09, median ms at 200 cards, 26.1 then 1.21.1: static paint 0.3 and 0.5 (0.4 and 1.0 before glyph replay), frame 0.9 and 0.9; single (one title rewritten each frame, a layout every frame) update 0.07, 90th percentile 1.0; ticking (every title and bar each frame) frame 2.7 and 3.2, a layout on one frame in ten costing 3.0, 1.3 to 1.6 MB allocated a frame; animated update 0.6 and 0.4; scroll update 0.4 and 0.7. At 500 cards single stays 0.07 (2.6 at the 90th) and ticking's layout frame is 8.5. 26.3 and 1.20.1 alike before incremental layout. Before the culling, batching, label and layout fixes: static paint 3.0 and 62, ticking frame 50 and 113, its layout 22 and 28 |
-| `harness run DrawParity.java` | 0 pixels differ between vanilla's and Lamia's fills, gradients and text (styles, translucency, scale, a fill over text, non-Latin), about 33000 drawn, with Lamia's text replayed from cached glyphs (`text_replayed` above 0); checked on 26.3, 26.1, 1.21.1 and 1.20.1 (26.2 and 1.21.11 Fabric before replay) |
+| `harness run DrawParity.java` | 0 pixels differ between vanilla's and Lamia's fills, gradients and text (styles, translucency, scale, a fill over text, non-Latin), about 33000 drawn, with Lamia's text replayed from cached glyphs (`text_replayed` above 0); checked on 26.4 (both loaders, 58067 drawn), 26.3, 26.1, 1.21.1 and 1.20.1 (26.2 and 1.21.11 Fabric before replay). Run it before a scenario that earns an advancement: a toast over the right half differs |
 | `harness run DrawBench.java` (`up --show`; 1.21.1 NeoForge with `ORG_GRADLE_PROJECT_bench=gemrender`) | every case reports; only figures from one run compare, and runs swing by half. 2026-12-09, 2000 a frame, median ms, CPU then total (to the GPU's finish). 1.21.1 Lamia: fill 0.20 and 0.32, rounded 0.15 and 0.30, line 0.14 and 0.21, arc 0.19 and 0.27, text 1.2 and 1.5, mixed 1.4 and 1.8; 3 KB allocated a frame (text 50). GemRender: shapes 0.1 and 0.6, text 0.4 and 0.9, mixed 0.5 and 1.0, nothing allocated. Lamia submit elsewhere: 26.1 shapes 0.1, text 1.3, mixed 1.6; 26.3 text 0.9, mixed 0.9; 1.20.1 shapes 0.25, text 2.3, mixed 2.5. Before glyph replay and pooled buffers, 1.21.1 text took 2.7 and mixed 3.3 with up to 12.7 MB allocated; before batching every shape took about 6 and text 24 |
 | `harness run DemoMachine.java` | slots under their elements; clicks move items; progress, tank, actions, speed and name sync; with JEI, `u` opens uses until the name field has focus, then stays quiet |
 | `harness run Components.java` | toggle group, search pick, tags added and removed, tree opened and a node chosen; colour from the square, Tab and typing in code, an NBT value edited. Screenshots `tools`, `editors` |
@@ -163,3 +166,7 @@ input delegate and Fabric's screen events disagree about the order they wrap in.
 
 On 26.3 the harness's minimised window can stall the first frame (`Cannot acquire minimized window`); start 26.3
 clients with `harness up --show`.
+
+26.4 renders through Vulkan or Direct3D 12 with no OpenGL context: any `GL11` call aborts the JVM, so the draw bench
+waits through Golem Core's `Gpu.finish`, which returns at once there (its `total_ms` equals `cpu_ms`). Every scenario
+above but `ViewerDrops` (no 26.4 viewer yet) passed on both 26.4 loaders.

@@ -2,6 +2,7 @@ package dev.lamia.ui.gametest;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import dev.golem.core.client.Gpu;
 import dev.golem.core.gui.CompatScreen;
 import dev.golem.core.gui.GuiDraw;
 import dev.lamia.ui.LamiaUI;
@@ -10,7 +11,6 @@ import java.util.List;
 import java.util.Locale;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
-import org.lwjgl.opengl.GL11;
 
 /**
  * Runs {@link Bench}'s cases in turn and keeps medians: {@code cpu_ms} to record and submit, {@code total_ms} until the
@@ -61,11 +61,11 @@ final class BenchScreen extends CompatScreen {
             return;
         }
         Case c = cases.get(index);
-        GL11.glFinish();
+        Gpu.finish();
         long start = System.nanoTime(), allocStart = Bench.allocated();
         c.backend().draw(graphics, font, c.shape(), c.count(), width, height);
         long submitted = System.nanoTime(), allocEnd = Bench.allocated();
-        GL11.glFinish();
+        Gpu.finish();
         long finished = System.nanoTime();
         int sample = frame - warmup;
         if (sample >= 0) {

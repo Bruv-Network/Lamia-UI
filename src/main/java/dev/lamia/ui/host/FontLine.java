@@ -1,5 +1,6 @@
 package dev.lamia.ui.host;
 
+import dev.golem.core.gui.FormattedTexts;
 import dev.lamia.ui.paint.TextLine;
 import java.util.ArrayList;
 import java.util.List;
@@ -23,7 +24,7 @@ public record FontLine(FormattedCharSequence text, int width) implements TextLin
     /** The widest run between spaces: text's min-content width, below which wrapping would break words. */
     public static int widestWord(Font font, FormattedText text) {
         int[] widest = {0, 0};
-        text.visit((style, chunk) -> {
+        FormattedTexts.visit(text, (style, chunk) -> {
             int start = 0;
             for (int i = 0; i <= chunk.length(); i++) {
                 boolean end = i == chunk.length();
