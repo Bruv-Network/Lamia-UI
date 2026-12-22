@@ -7,20 +7,98 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * A named keyframe animation, the {@code @keyframes} block of a stylesheet or one built in Java. Each frame sits at an
  * offset 0..1 and sets some properties; a property missing from the first or last frame starts or ends at the
  * element's own value. A frame's easing, if any, times the stretch to the next frame that sets the same property.
  */
-public record Keyframes(String name, List<Frame> frames) {
+public final class Keyframes {
 
     public record Frame(float offset, Map<Property<?>, Object> values, Easing easing) {}
 
-    public Keyframes {
+    static final class Track {
+        final Property<?> property;
+        final float[] offsets;
+        final Object[] values;
+        final Easing[] easings;
+
+        Track(Property<?> property, float[] offsets, Object[] values, Easing[] easings) {
+            this.property = property;
+            this.offsets = offsets;
+            this.values = values;
+            this.easings = easings;
+        }
+
+        Object sample(float p, Object base, Easing easing) {
+            float fromOffset = 0F, toOffset = 1F;
+            Object from = base, to = base;
+            Easing segment = easing;
+            for (int i = 0; i < offsets.length; i++) {
+                float offset = offsets[i];
+                if (offset <= p) {
+                    fromOffset = offset;
+                    from = values[i];
+                    segment = easings[i] != null ? easings[i] : easing;
+                } else {
+                    toOffset = offset;
+                    to = values[i];
+                    break;
+                }
+            }
+            if (toOffset <= fromOffset) return from;
+            float local = (p - fromOffset) / (toOffset - fromOffset);
+            return property.interpolate(from, to, segment.apply(local));
+        }
+    }
+
+    private final String name;
+    private final List<Frame> frames;
+    private final List<Property<?>> properties;
+    private final Track[] tracks;
+
+    public Keyframes(String name, List<Frame> frames) {
+        this.name = name;
         List<Frame> sorted = new ArrayList<>(frames);
         sorted.sort(Comparator.comparingDouble(Frame::offset));
-        frames = List.copyOf(sorted);
+        this.frames = List.copyOf(sorted);
+        Map<Property<?>, List<Frame>> byProperty = new LinkedHashMap<>();
+        for (Frame frame : this.frames) {
+            for (Property<?> property : frame.values().keySet()) {
+                byProperty.computeIfAbsent(property, k -> new ArrayList<>()).add(frame);
+            }
+        }
+        this.properties = List.copyOf(byProperty.keySet());
+        this.tracks = new Track[this.properties.size()];
+        int idx = 0;
+        for (Map.Entry<Property<?>, List<Frame>> entry : byProperty.entrySet()) {
+            Property<?> property = entry.getKey();
+            List<Frame> list = entry.getValue();
+            int n = list.size();
+            float[] offsets = new float[n];
+            Object[] values = new Object[n];
+            Easing[] easings = new Easing[n];
+            for (int i = 0; i < n; i++) {
+                Frame frame = list.get(i);
+                offsets[i] = frame.offset();
+                values[i] = frame.values().get(property);
+                easings[i] = frame.easing();
+            }
+            this.tracks[idx++] = new Track(property, offsets, values, easings);
+        }
+    }
+
+    public String name() {
+        return name;
+    }
+
+    public List<Frame> frames() {
+        return frames;
+    }
+
+    Track[] tracks() {
+        return tracks;
     }
 
     public static Keyframes of(String name) {
@@ -48,9 +126,7 @@ public record Keyframes(String name, List<Frame> frames) {
 
     /** Every property some frame sets. */
     public List<Property<?>> properties() {
-        Map<Property<?>, Boolean> seen = new LinkedHashMap<>();
-        for (Frame frame : frames) for (Property<?> property : frame.values().keySet()) seen.put(property, true);
-        return List.copyOf(seen.keySet());
+        return properties;
     }
 
     /**
@@ -58,25 +134,25 @@ public record Keyframes(String name, List<Frame> frames) {
      * {@code base} standing in at 0 and 1 when no frame does. {@code easing} applies where the earlier frame has none.
      */
     public Object sample(Property<?> property, float p, Object base, Easing easing) {
-        float fromOffset = 0F, toOffset = 1F;
-        Object from = base, to = base;
-        Easing segment = easing;
-        boolean haveTo = false;
-        for (Frame frame : frames) {
-            if (!frame.values().containsKey(property)) continue;
-            if (frame.offset() <= p) {
-                fromOffset = frame.offset();
-                from = frame.values().get(property);
-                segment = frame.easing() != null ? frame.easing() : easing;
-            } else if (!haveTo) {
-                toOffset = frame.offset();
-                to = frame.values().get(property);
-                haveTo = true;
-            }
+        for (Track track : tracks) {
+            if (track.property == property) return track.sample(p, base, easing);
         }
-        if (toOffset <= fromOffset) return from;
-        float local = (p - fromOffset) / (toOffset - fromOffset);
-        return property.interpolate(from, to, segment.apply(local));
+        return property.interpolate(base, base, easing.apply(p));
+    }
+
+    @Override
+    public boolean equals(Object other) {
+        return other instanceof Keyframes k && Objects.equals(name, k.name) && frames.equals(k.frames);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(name, frames);
+    }
+
+    @Override
+    public String toString() {
+        return "Keyframes[name=" + name + ", frames=" + frames + "]";
     }
 
     /** Parses the inside of {@code @keyframes name { ... }}: blocks headed {@code from}, {@code to} or percentages. */

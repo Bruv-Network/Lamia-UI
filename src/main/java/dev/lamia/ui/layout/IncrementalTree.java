@@ -56,6 +56,7 @@ final class IncrementalTree extends TaffyTree {
     /** Rounds each changed subtree as taffy rounds all: pixels depend only on a node's and its ancestors' layouts. */
     @SuppressWarnings("deprecation")
     private void round() {
+        if (moved.isEmpty()) return;
         for (NodeId node : moved) {
             if (!containsNode(node)) continue;
             float x = 0F, y = 0F;
@@ -74,7 +75,7 @@ final class IncrementalTree extends TaffyTree {
     @Override
     public void setChildren(NodeId parent, NodeId... children) {
         super.setChildren(parent, children);
-        moved.addAll(Arrays.asList(children));
+        for (NodeId child : children) moved.add(child);
     }
 
     @Override
@@ -86,7 +87,16 @@ final class IncrementalTree extends TaffyTree {
     /** Settles changed nodes deepest first, so a parent is judged after every changed child below it. */
     private void settle(Computer computer) {
         if (changed.isEmpty()) return;
-        PriorityQueue<Settling> queue = new PriorityQueue<>(Comparator.comparingInt(Settling::depth).reversed());
+        if (changed.size() == 1) {
+            NodeId node = changed.iterator().next();
+            changed.clear();
+            if (!containsNode(node)) return;
+            for (NodeId at = node; at != null; at = getParent(at)) {
+                if (settles(at, computer)) break;
+            }
+            return;
+        }
+        PriorityQueue<Settling> queue = new PriorityQueue<>(changed.size(), Comparator.comparingInt(Settling::depth).reversed());
         for (NodeId node : changed) {
             if (containsNode(node)) queue.add(new Settling(node, depth(node)));
         }
@@ -120,8 +130,8 @@ final class IncrementalTree extends TaffyTree {
             if (parent != null) markDirty(parent);
             return true;
         }
-        for (Entry entry : old.sizes) {
-            if (entry == null) continue;
+        for (int i = 0; i < old.sizeCount; i++) {
+            Entry entry = old.sizes[i];
             FloatSize size = computer.computeChildLayout(node, entry.input()).size();
             if (Float.compare(size.width, entry.width()) != 0 || Float.compare(size.height, entry.height()) != 0) {
                 return false;
@@ -192,7 +202,8 @@ final class IncrementalTree extends TaffyTree {
     }
 
     private record Entry(float knownWidth, float knownHeight, AvailableSpace availableWidth,
-                         AvailableSpace availableHeight, float width, float height, LayoutInput input) {
+                         AvailableSpace availableHeight, float width, float height, LayoutInput input,
+                         LayoutOutput sizeOutput, int slot) {
 
         /** Taffy's test: each known size equals the one asked or the one answered; a free axis had the same space. */
         boolean matches(float kw, float kh, TaffySize<AvailableSpace> available) {
@@ -209,9 +220,12 @@ final class IncrementalTree extends TaffyTree {
         }
     }
 
-    /** Sizes newest first per kind, and the final layout. Lossy once it drops an answer a parent may hold. */
+    /** Sizes newest first, capped at {@value #DEPTH} per kind, and the final layout. Lossy once it drops an answer. */
     private static final class Cache {
-        private final Entry[] sizes = new Entry[SLOTS * DEPTH];
+        private static final Entry[] EMPTY = new Entry[0];
+
+        private Entry[] sizes = EMPTY;
+        private int sizeCount;
         private Entry layoutQuery;
         private LayoutOutput layout;
         private boolean layoutLent, lossy;
@@ -221,22 +235,23 @@ final class IncrementalTree extends TaffyTree {
             if (mode == RunMode.PERFORM_LAYOUT) {
                 return layoutQuery != null && layoutQuery.matches(kw, kh, available) ? layout : null;
             }
-            for (Entry entry : sizes) {
-                if (entry != null && entry.matches(kw, kh, available)) {
-                    return LayoutOutput.fromOuterSize(new FloatSize(entry.width(), entry.height()));
-                }
+            for (int i = 0; i < sizeCount; i++) {
+                Entry entry = sizes[i];
+                if (entry.matches(kw, kh, available)) return entry.sizeOutput();
             }
             if (layoutQuery != null && layoutQuery.matches(kw, kh, available)) {
                 layoutLent = true;
-                return LayoutOutput.fromOuterSize(new FloatSize(layoutQuery.width(), layoutQuery.height()));
+                return layoutQuery.sizeOutput();
             }
             return null;
         }
 
         void store(FloatSize known, TaffySize<AvailableSpace> available, RunMode mode, LayoutOutput output,
                    LayoutInput input) {
+            int slot = slot(known.width, known.height, available.width, available.height);
+            LayoutOutput sizeOutput = LayoutOutput.fromOuterSize(new FloatSize(output.size().width, output.size().height));
             Entry entry = new Entry(known.width, known.height, available.width, available.height,
-                    output.size().width, output.size().height, input);
+                    output.size().width, output.size().height, input, sizeOutput, slot);
             lossy |= input == null || input.runMode() != mode;
             if (mode == RunMode.PERFORM_LAYOUT) {
                 if (layoutQuery != null && !layoutQuery.sameQuery(entry)) lossy |= layoutLent;
@@ -245,26 +260,48 @@ final class IncrementalTree extends TaffyTree {
                 layoutLent = false;
                 return;
             }
-            int start = slot(entry) * DEPTH, end = start + DEPTH - 1;
-            for (int i = start; i < end; i++) {
-                if (sizes[i] != null && sizes[i].sameQuery(entry)) {
-                    end = i;
+            int slotStart = sizeCount;
+            int inSlot = 0;
+            int oldest = -1;
+            for (int i = 0; i < sizeCount; i++) {
+                Entry existing = sizes[i];
+                int s = existing.slot();
+                if (s < slot) continue;
+                if (s > slot) {
+                    if (slotStart == sizeCount) slotStart = i;
                     break;
                 }
+                if (slotStart == sizeCount) slotStart = i;
+                if (existing.sameQuery(entry)) {
+                    System.arraycopy(sizes, slotStart, sizes, slotStart + 1, i - slotStart);
+                    sizes[slotStart] = entry;
+                    return;
+                }
+                inSlot++;
+                oldest = i;
             }
-            lossy |= end == start + DEPTH - 1 && sizes[end] != null && !sizes[end].sameQuery(entry);
-            System.arraycopy(sizes, start, sizes, start + 1, end - start);
-            sizes[start] = entry;
+            if (inSlot >= DEPTH) {
+                lossy = true;
+                System.arraycopy(sizes, slotStart, sizes, slotStart + 1, oldest - slotStart);
+                sizes[slotStart] = entry;
+                return;
+            }
+            if (sizeCount == sizes.length) {
+                sizes = sizes.length == 0 ? new Entry[4] : Arrays.copyOf(sizes, Math.min(SLOTS * DEPTH, sizes.length * 2));
+            }
+            System.arraycopy(sizes, slotStart, sizes, slotStart + 1, sizeCount - slotStart);
+            sizes[slotStart] = entry;
+            sizeCount++;
         }
 
         /** Taffy's slot for a size query, so kinds never crowd each other out. */
-        private static int slot(Entry entry) {
-            boolean width = !Float.isNaN(entry.knownWidth()), height = !Float.isNaN(entry.knownHeight());
+        private static int slot(float kw, float kh, AvailableSpace aw, AvailableSpace ah) {
+            boolean width = !Float.isNaN(kw), height = !Float.isNaN(kh);
             if (width && height) return 0;
-            if (width) return 1 + (entry.availableHeight().isMinContent() ? 1 : 0);
-            if (height) return 3 + (entry.availableWidth().isMinContent() ? 1 : 0);
-            boolean minWidth = entry.availableWidth().isMinContent();
-            boolean minHeight = entry.availableHeight().isMinContent();
+            if (width) return 1 + (ah.isMinContent() ? 1 : 0);
+            if (height) return 3 + (aw.isMinContent() ? 1 : 0);
+            boolean minWidth = aw.isMinContent();
+            boolean minHeight = ah.isMinContent();
             if (!minWidth && !minHeight) return 5;
             if (!minWidth) return 6;
             return minHeight ? 8 : 7;

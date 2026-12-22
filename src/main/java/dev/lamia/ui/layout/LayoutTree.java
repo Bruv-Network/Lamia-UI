@@ -86,7 +86,10 @@ public final class LayoutTree {
         }
     }
 
+    private static final float[] ZERO_INSETS = {0F, 0F, 0F, 0F};
+
     private static float[] insets(FloatRect rect) {
+        if (rect.top == 0F && rect.right == 0F && rect.bottom == 0F && rect.left == 0F) return ZERO_INSETS;
         return new float[] {rect.top, rect.right, rect.bottom, rect.left};
     }
 

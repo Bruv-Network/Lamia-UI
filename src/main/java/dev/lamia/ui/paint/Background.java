@@ -27,12 +27,85 @@ public sealed interface Background {
      * An anti-aliased rounded rectangle drawn by a distance-field shader: a vertical fill from {@code top} to
      * {@code bottom}, corner radii top-left, top-right, bottom-right, bottom-left, and a stroke inside the edge.
      */
-    record Sdf(int top, int bottom, float topLeft, float topRight, float bottomRight, float bottomLeft,
-               float strokeWidth, int strokeColor) implements Background {
+    final class Sdf implements Background {
+        private final int top, bottom, strokeColor;
+        private final float topLeft, topRight, bottomRight, bottomLeft, strokeWidth;
+        private final float[] radii;
+
+        public Sdf(int top, int bottom, float topLeft, float topRight, float bottomRight, float bottomLeft,
+                   float strokeWidth, int strokeColor) {
+            this.top = top;
+            this.bottom = bottom;
+            this.topLeft = topLeft;
+            this.topRight = topRight;
+            this.bottomRight = bottomRight;
+            this.bottomLeft = bottomLeft;
+            this.strokeWidth = strokeWidth;
+            this.strokeColor = strokeColor;
+            this.radii = new float[] {topLeft, topRight, bottomRight, bottomLeft};
+        }
+
+        public int top() {
+            return top;
+        }
+
+        public int bottom() {
+            return bottom;
+        }
+
+        public float topLeft() {
+            return topLeft;
+        }
+
+        public float topRight() {
+            return topRight;
+        }
+
+        public float bottomRight() {
+            return bottomRight;
+        }
+
+        public float bottomLeft() {
+            return bottomLeft;
+        }
+
+        public float strokeWidth() {
+            return strokeWidth;
+        }
+
+        public int strokeColor() {
+            return strokeColor;
+        }
+
         @Override
         public void paint(Painter painter, int x, int y, int width, int height) {
-            painter.roundedRect(x, y, x + width, y + height, new float[] {topLeft, topRight, bottomRight, bottomLeft},
-                    top, bottom, strokeWidth, strokeColor);
+            painter.roundedRect(x, y, x + width, y + height, radii, top, bottom, strokeWidth, strokeColor);
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof Sdf s && top == s.top && bottom == s.bottom && strokeColor == s.strokeColor
+                    && Float.compare(topLeft, s.topLeft) == 0 && Float.compare(topRight, s.topRight) == 0
+                    && Float.compare(bottomRight, s.bottomRight) == 0 && Float.compare(bottomLeft, s.bottomLeft) == 0
+                    && Float.compare(strokeWidth, s.strokeWidth) == 0;
+        }
+
+        @Override
+        public int hashCode() {
+            int h = Integer.hashCode(top);
+            h = 31 * h + Integer.hashCode(bottom);
+            h = 31 * h + Float.hashCode(topLeft);
+            h = 31 * h + Float.hashCode(topRight);
+            h = 31 * h + Float.hashCode(bottomRight);
+            h = 31 * h + Float.hashCode(bottomLeft);
+            h = 31 * h + Float.hashCode(strokeWidth);
+            return 31 * h + Integer.hashCode(strokeColor);
+        }
+
+        @Override
+        public String toString() {
+            return "Sdf[top=" + top + ", bottom=" + bottom + ", radii=" + topLeft + "," + topRight + ","
+                    + bottomRight + "," + bottomLeft + ", strokeWidth=" + strokeWidth + ", strokeColor=" + strokeColor + "]";
         }
     }
 
@@ -67,21 +140,20 @@ public sealed interface Background {
             int t = Math.min(top, height / 2), b = Math.min(bottom, height - t);
             int midW = width - l - r, midH = height - t - b;
             int srcMidW = s.regionWidth - left - right, srcMidH = s.regionHeight - top - bottom;
-            int[] dx = {x, x + l, x + width - r};
-            int[] dw = {l, midW, r};
-            int[] su = {s.u, s.u + left, s.u + s.regionWidth - right};
-            int[] sw = {left, srcMidW, right};
-            int[] dy = {y, y + t, y + height - b};
-            int[] dh = {t, midH, b};
-            int[] sv = {s.v, s.v + top, s.v + s.regionHeight - bottom};
-            int[] sh = {top, srcMidH, bottom};
-            for (int row = 0; row < 3; row++) {
-                for (int col = 0; col < 3; col++) {
-                    if (dw[col] <= 0 || dh[row] <= 0 || sw[col] <= 0 || sh[row] <= 0) continue;
-                    painter.texture(s.texture, dx[col], dy[row], dw[col], dh[row],
-                            su[col], sv[row], sw[col], sh[row], s.texWidth, s.texHeight, s.tint);
-                }
-            }
+            int x1 = x + l, x2 = x + width - r;
+            int u1 = s.u + left, u2 = s.u + s.regionWidth - right;
+            paintRow(painter, s, x, x1, x2, l, midW, r, s.u, u1, u2, left, srcMidW, right, y, t, s.v, top);
+            paintRow(painter, s, x, x1, x2, l, midW, r, s.u, u1, u2, left, srcMidW, right, y + t, midH, s.v + top, srcMidH);
+            paintRow(painter, s, x, x1, x2, l, midW, r, s.u, u1, u2, left, srcMidW, right, y + height - b, b, s.v + s.regionHeight - bottom, bottom);
+        }
+
+        private static void paintRow(Painter painter, Sprite s, int x0, int x1, int x2, int w0, int w1, int w2,
+                                     int u0, int u1, int u2, int sw0, int sw1, int sw2,
+                                     int dy, int dh, int sv, int sh) {
+            if (dh <= 0 || sh <= 0) return;
+            if (w0 > 0 && sw0 > 0) painter.texture(s.texture, x0, dy, w0, dh, u0, sv, sw0, sh, s.texWidth, s.texHeight, s.tint);
+            if (w1 > 0 && sw1 > 0) painter.texture(s.texture, x1, dy, w1, dh, u1, sv, sw1, sh, s.texWidth, s.texHeight, s.tint);
+            if (w2 > 0 && sw2 > 0) painter.texture(s.texture, x2, dy, w2, dh, u2, sv, sw2, sh, s.texWidth, s.texHeight, s.tint);
         }
     }
 

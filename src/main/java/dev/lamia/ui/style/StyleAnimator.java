@@ -23,11 +23,15 @@ public final class StyleAnimator {
     private final Map<Property<?>, Running> transitions = new LinkedHashMap<>();
     private final List<Playing> fromStyle = new ArrayList<>();
     private final List<Playing> scripted = new ArrayList<>();
+    private final Overlay overlay = new Overlay();
+    private List<AnimationSpec> lastSpecs = List.of();
+    private Cascade lastCascade;
 
     /** An animation started from Java; {@link #cancel()} takes its values off at the next frame. */
     public static final class Playing {
         private AnimationSpec spec;
         private final Keyframes keyframes;
+        private Keyframes resolved;
         private double start;
         private double pausedAt = Double.NaN;
         private boolean endReported;
@@ -94,6 +98,8 @@ public final class StyleAnimator {
     public void clear() {
         transitions.clear();
         fromStyle.clear();
+        lastSpecs = List.of();
+        lastCascade = null;
         for (Playing playing : scripted) playing.cancel();
         scripted.clear();
     }
@@ -117,18 +123,59 @@ public final class StyleAnimator {
      * animation included, and starts no transition of its own.
      */
     public ComputedStyle apply(ComputedStyle previousBase, ComputedStyle base, ComputedStyle shown, double now,
+                               Cascade cascade, boolean hasParent, List<Ended> ended) {
+        if (cascade != lastCascade) {
+            lastCascade = cascade;
+            for (int i = 0, n = fromStyle.size(); i < n; i++) {
+                Playing playing = fromStyle.get(i);
+                playing.resolved = null;
+                playing.missing = false;
+            }
+        }
+        return applyInternal(previousBase, base, shown, now, cascade, null, hasParent, null, ended);
+    }
+
+    public ComputedStyle apply(ComputedStyle previousBase, ComputedStyle base, ComputedStyle shown, double now,
+                               Cascade cascade, Predicate<Property<?>> followsParent, List<Ended> ended) {
+        if (cascade != lastCascade) {
+            lastCascade = cascade;
+            for (int i = 0, n = fromStyle.size(); i < n; i++) {
+                Playing playing = fromStyle.get(i);
+                playing.resolved = null;
+                playing.missing = false;
+            }
+        }
+        return applyInternal(previousBase, base, shown, now, cascade, null, false, followsParent, ended);
+    }
+
+    public ComputedStyle apply(ComputedStyle previousBase, ComputedStyle base, ComputedStyle shown, double now,
                                Function<String, Keyframes> lookup, Predicate<Property<?>> followsParent,
                                List<Ended> ended) {
-        reconcile(base.get(Properties.ANIMATION), now);
+        return applyInternal(previousBase, base, shown, now, null, lookup, false, followsParent, ended);
+    }
+
+    private ComputedStyle applyInternal(ComputedStyle previousBase, ComputedStyle base, ComputedStyle shown, double now,
+                                        Cascade cascade, Function<String, Keyframes> lookup, boolean hasParent,
+                                        Predicate<Property<?>> followsParent, List<Ended> ended) {
+        List<AnimationSpec> specs = base.get(Properties.ANIMATION);
+        if (specs != lastSpecs && !specs.equals(lastSpecs)) {
+            reconcile(specs, now);
+            lastSpecs = specs;
+        }
         if (previousBase != null && previousBase != base) {
-            startTransitions(previousBase, base, shown == null ? previousBase : shown, now, followsParent);
+            startTransitions(previousBase, base, shown == null ? previousBase : shown, now, hasParent, followsParent);
         }
         if (fromStyle.isEmpty() && scripted.isEmpty() && transitions.isEmpty()) return base;
-        Object[] values = base.copyValues();
-        for (Playing playing : fromStyle) {
-            Keyframes keyframes = lookup.apply(playing.spec.name());
-            playing.missing = keyframes == null;
-            if (keyframes != null) animate(playing, keyframes, base, values, now, ended);
+        overlay.reset(base);
+        for (int i = 0, n = fromStyle.size(); i < n; i++) {
+            Playing playing = fromStyle.get(i);
+            Keyframes keyframes = playing.resolved;
+            if (keyframes == null && !playing.missing) {
+                keyframes = cascade != null ? cascade.keyframes(playing.spec.name()) : lookup.apply(playing.spec.name());
+                playing.resolved = keyframes;
+                playing.missing = keyframes == null;
+            }
+            if (keyframes != null) animate(playing, keyframes, base, overlay, now, ended);
         }
         for (Iterator<Playing> it = scripted.iterator(); it.hasNext(); ) {
             Playing playing = it.next();
@@ -136,30 +183,95 @@ public final class StyleAnimator {
                 it.remove();
                 continue;
             }
-            animate(playing, playing.keyframes, base, values, now, ended);
+            animate(playing, playing.keyframes, base, overlay, now, ended);
             if (playing.endReported && !playing.spec.fill().forwards()) it.remove();
         }
-        for (Iterator<Running> it = transitions.values().iterator(); it.hasNext(); ) {
-            Running running = it.next();
-            int i = running.property.index();
-            if (now >= running.start + running.duration) {
-                values[i] = running.to;
-                it.remove();
-                ended.add(new Ended(running.property.name(), true, null));
-            } else if (now >= running.start) {
-                values[i] = running.property.interpolate(running.from, running.to, running.easing.apply(running.progress(now)));
-            } else {
-                values[i] = running.from;
+        if (!transitions.isEmpty()) {
+            for (Iterator<Running> it = transitions.values().iterator(); it.hasNext(); ) {
+                Running running = it.next();
+                int i = running.property.index();
+                if (now >= running.start + running.duration) {
+                    overlay.set(i, running.to);
+                    it.remove();
+                    ended.add(new Ended(running.property.name(), true, null));
+                } else if (now >= running.start) {
+                    overlay.set(i, running.property.interpolate(running.from, running.to, running.easing.apply(running.progress(now))));
+                } else {
+                    overlay.set(i, running.from);
+                }
             }
         }
-        return base.withValues(values);
+        return overlay.finish();
+    }
+
+    /** Collects animated property writes, avoiding an array clone when at most two properties are written. */
+    private static final class Overlay {
+        private ComputedStyle base;
+        private int idx0 = -1, idx1 = -1;
+        private Object val0, val1;
+        private Object[] full;
+
+        void reset(ComputedStyle base) {
+            this.base = base;
+            idx0 = -1;
+            idx1 = -1;
+            val0 = null;
+            val1 = null;
+            full = null;
+        }
+
+        Object get(int index) {
+            if (full != null) return full[index];
+            if (index == idx0) return val0;
+            if (index == idx1) return val1;
+            return base.valueAt(index);
+        }
+
+        void set(int index, Object value) {
+            if (full != null) {
+                full[index] = value;
+                return;
+            }
+            if (idx0 < 0 || idx0 == index) {
+                idx0 = index;
+                val0 = value;
+                return;
+            }
+            if (idx1 < 0 || idx1 == index) {
+                idx1 = index;
+                val1 = value;
+                return;
+            }
+            full = base.copyValues();
+            full[idx0] = val0;
+            full[idx1] = val1;
+            full[index] = value;
+        }
+
+        ComputedStyle finish() {
+            ComputedStyle result;
+            if (full != null) result = base.withValues(full);
+            else if (idx0 < 0) result = base;
+            else if (idx1 < 0) result = base.withOverride(idx0, val0);
+            else result = base.withOverrides(idx0, val0, idx1, val1);
+            base = null;
+            val0 = null;
+            val1 = null;
+            full = null;
+            return result;
+        }
     }
 
     /** Keeps an animation's start time while its name stays in the list, as CSS does; a new name starts now. */
     private void reconcile(List<AnimationSpec> specs, double now) {
+        if (specs.isEmpty()) {
+            fromStyle.clear();
+            return;
+        }
         List<Playing> next = new ArrayList<>(specs.size());
         List<Playing> old = new ArrayList<>(fromStyle);
-        for (AnimationSpec spec : specs) {
+        for (int i = 0, n = specs.size(); i < n; i++) {
+            AnimationSpec spec = specs.get(i);
             Playing match = null;
             for (Iterator<Playing> it = old.iterator(); it.hasNext(); ) {
                 Playing candidate = it.next();
@@ -183,22 +295,28 @@ public final class StyleAnimator {
     }
 
     private void startTransitions(ComputedStyle previousBase, ComputedStyle base, ComputedStyle shown, double now,
-                                  Predicate<Property<?>> followsParent) {
+                                  boolean hasParent, Predicate<Property<?>> followsParent) {
         List<Transition> list = base.get(Properties.TRANSITION);
-        for (Property<?> property : Properties.all()) {
-            if (!property.animatable()) continue;
+        if (list.isEmpty() && transitions.isEmpty()) return;
+        for (Property<?> property : Properties.ANIMATABLE) {
             Object before = previousBase.get(property), after = base.get(property);
-            if (Objects.equals(before, after)) continue;
-            if (followsParent.test(property)) {
+            if (before == after || Objects.equals(before, after)) continue;
+            boolean follows = followsParent != null
+                    ? followsParent.test(property)
+                    : (hasParent && property.inherited() && !base.isDeclared(property));
+            if (follows) {
                 transitions.remove(property);
                 continue;
             }
             Running running = transitions.remove(property);
             Transition transition = null;
-            for (Transition candidate : list) if (candidate.covers(property)) transition = candidate;
+            for (int i = 0, n = list.size(); i < n; i++) {
+                Transition candidate = list.get(i);
+                if (candidate.covers(property)) transition = candidate;
+            }
             if (transition == null || transition.duration() <= 0F) continue;
             Object from = shown.get(property);
-            if (Objects.equals(from, after) || switches(property, from, after)) continue;
+            if (from == after || Objects.equals(from, after) || switches(property, from, after)) continue;
             float duration = transition.duration(), delay = transition.delay(), shortening = 1F;
             Object reversingStart = from;
             if (running != null && Objects.equals(after, running.reversingStart)) {
@@ -219,7 +337,7 @@ public final class StyleAnimator {
                 && Objects.equals(property.interpolate(from, to, 0.75F), to);
     }
 
-    private static void animate(Playing playing, Keyframes keyframes, ComputedStyle base, Object[] values, double now,
+    private static void animate(Playing playing, Keyframes keyframes, ComputedStyle base, Overlay overlay, double now,
                                 List<Ended> ended) {
         AnimationSpec spec = playing.spec;
         if (Double.isNaN(playing.start)) playing.start = now;
@@ -242,10 +360,11 @@ public final class StyleAnimator {
             long iteration = (long) Math.floor(overall);
             progress = directed(spec, iteration, (float) (overall - iteration));
         }
-        for (Property<?> property : keyframes.properties()) {
+        for (Keyframes.Track track : keyframes.tracks()) {
+            Property<?> property = track.property;
             if (base.isImportant(property)) continue;
             int i = property.index();
-            values[i] = keyframes.sample(property, progress, values[i], spec.easing());
+            overlay.set(i, track.sample(progress, overlay.get(i), spec.easing()));
         }
     }
 

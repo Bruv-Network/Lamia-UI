@@ -10,9 +10,7 @@ import dev.lamia.ui.style.Stylesheet;
 import dev.lamia.ui.style.StylesheetRegistry;
 import dev.lamia.ui.style.StyleAnimator;
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.function.DoubleSupplier;
 
 /**
@@ -41,11 +39,14 @@ public final class Ui {
     private int layoutPasses;
     private DoubleSupplier clock = () -> System.nanoTime() / 1e9;
     private double now = Double.NaN;
-    private final Set<Element> animating = new LinkedHashSet<>();
+    private List<Element> animating = new ArrayList<>();
+    private List<Element> animatingWork = new ArrayList<>();
     private final List<Layer> layers = new ArrayList<>();
     private final List<Runnable> endings = new ArrayList<>();
+    private final List<StyleAnimator.Ended> endedScratch = new ArrayList<>();
     /** Elements the placement pass placed, parents first, for their {@code onPlaced}. */
-    private final List<Element> placed = new ArrayList<>();
+    private List<Element> placed = new ArrayList<>();
+    private List<Element> placedWork = new ArrayList<>();
 
     /** The root fills the viewport unless its own inline style says otherwise. The UI starts open. */
     public Ui(Element root) {
@@ -67,6 +68,7 @@ public final class Ui {
         if (root.ui() != this) return;
         for (Layer layer : List.copyOf(layers)) layer.close();
         root.detach();
+        for (int i = 0, n = animating.size(); i < n; i++) animating.get(i).clearQueuedAnimating();
         animating.clear();
         endings.clear();
     }
@@ -239,9 +241,15 @@ public final class Ui {
         if (!isOpen()) return;
         now = clock.getAsDouble();
         if (!animating.isEmpty()) {
-            List<Element> due = List.copyOf(animating);
-            animating.clear();
-            for (Element element : due) if (element.ui() == this) element.markAnimationDirty();
+            List<Element> due = animating;
+            animating = animatingWork;
+            animatingWork = due;
+            for (int i = 0, n = due.size(); i < n; i++) {
+                Element element = due.get(i);
+                element.clearQueuedAnimating();
+                if (element.ui() == this) element.markAnimationDirty();
+            }
+            due.clear();
         }
         boolean force = false;
         if (cascade == null || registryVersion != StylesheetRegistry.version()) {
@@ -258,13 +266,15 @@ public final class Ui {
             if (styleDirty || force) {
                 styleDirty = false;
                 root.restyle(cascade, null, force);
-                for (Layer layer : List.copyOf(layers)) layer.root.restyle(cascade, null, force);
+                if (!layers.isEmpty()) {
+                    for (Layer layer : List.copyOf(layers)) layer.root.restyle(cascade, null, force);
+                }
                 force = false;
-                runEndings();
+                if (!endings.isEmpty()) runEndings();
             }
             if (layoutDirty) {
                 layout.compute(root.node(), width, height);
-                for (Layer layer : layers) layout.compute(layer.root.node(), width, height);
+                for (int i = 0, n = layers.size(); i < n; i++) layout.compute(layers.get(i).root.node(), width, height);
                 layoutDirty = false;
                 placementDirty = true;
                 layoutPasses++;
@@ -274,11 +284,18 @@ public final class Ui {
                 continue;
             }
             root.place(0, 0);
-            for (Layer layer : layers) layer.root.place(0, 0);
+            for (int i = 0, n = layers.size(); i < n; i++) layers.get(i).root.place(0, 0);
             placementDirty = false;
-            List<Element> due = List.copyOf(placed);
-            placed.clear();
-            for (Element element : due) if (element.ui() == this) element.onPlaced();
+            if (!placed.isEmpty()) {
+                List<Element> due = placed;
+                placed = placedWork;
+                placedWork = due;
+                for (int i = 0, n = due.size(); i < n; i++) {
+                    Element element = due.get(i);
+                    if (element.ui() == this) element.onPlaced();
+                }
+                due.clear();
+            }
             if (!layoutDirty && !placementDirty && !styleDirty) return;
         }
     }
@@ -293,7 +310,7 @@ public final class Ui {
     }
 
     void keepAnimating(Element element) {
-        animating.add(element);
+        if (element.markQueuedAnimating()) animating.add(element);
     }
 
     /** Queued during the style pass and delivered after it, so listeners may restyle freely. */
@@ -314,6 +331,11 @@ public final class Ui {
         }
     }
 
+    List<StyleAnimator.Ended> endedScratch() {
+        endedScratch.clear();
+        return endedScratch;
+    }
+
     void placed(Element element) {
         placed.add(element);
     }
@@ -331,18 +353,15 @@ public final class Ui {
     /** The tree alone, for a host that draws layers later, above what it draws itself. */
     public void paintTree(Painter painter) {
         if (!isOpen()) return;
-        root.paint(painter, viewport());
+        root.paint(painter, true, 0F, 0F, width, height);
         painter.flush();
-    }
-
-    /** The area painting can reach; elements wholly outside it are skipped. */
-    private float[] viewport() {
-        return new float[] {0F, 0F, width, height};
     }
 
     public void paintLayers(Painter painter) {
         if (!isOpen()) return;
-        for (Layer layer : List.copyOf(layers)) layer.root.paint(painter, viewport());
+        if (!layers.isEmpty()) {
+            for (Layer layer : List.copyOf(layers)) layer.root.paint(painter, true, 0F, 0F, width, height);
+        }
         input.paintGhost(painter);
         painter.flush();
     }

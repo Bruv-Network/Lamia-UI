@@ -43,4 +43,9 @@ public class Toggle extends Element {
     public Label label() {
         return label;
     }
+
+    @Override
+    protected boolean observesPlacement() {
+        return getClass() != Toggle.class;
+    }
 }

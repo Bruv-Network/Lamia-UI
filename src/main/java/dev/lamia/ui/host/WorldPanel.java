@@ -34,7 +34,8 @@ public final class WorldPanel implements Crosshair.Target {
     private int guiDrawings;
     private final GuiTextures guiTextures = (w, h, drawing) -> OffscreenGui.draw(key + "/" + guiDrawings++, w, h,
             graphics -> drawing.draw(graphics, Minecraft.getInstance().font, 0, 0, w, h));
-    private Vec3 origin = Vec3.ZERO, right = new Vec3(1, 0, 0), down = new Vec3(0, -1, 0);
+    private Vec3 origin = Vec3.ZERO, right = new Vec3(1, 0, 0), down = new Vec3(0, -1, 0), normal = new Vec3(0, 0, -1);
+    private final Matrix4f panelPose = new Matrix4f();
     private long lastSubmit;
 
     public WorldPanel(Element root, int width, int height) {
@@ -63,6 +64,7 @@ public final class WorldPanel implements Crosshair.Target {
         this.origin = origin;
         this.right = right;
         this.down = down;
+        this.normal = right.cross(down).normalize().scale(right.length());
         return this;
     }
 
@@ -90,22 +92,18 @@ public final class WorldPanel implements Crosshair.Target {
         ui.update();
         Vec3 at = origin.subtract(Vec3.atLowerCornerOf(blockPos));
         pose.pushPose();
-        pose.last().pose().mul(new Matrix4f(
+        panelPose.set(
                 (float) right.x, (float) right.y, (float) right.z, 0F,
                 (float) down.x, (float) down.y, (float) down.z, 0F,
-                (float) normal().x, (float) normal().y, (float) normal().z, 0F,
-                (float) at.x, (float) at.y, (float) at.z, 1F));
+                (float) normal.x, (float) normal.y, (float) normal.z, 0F,
+                (float) at.x, (float) at.y, (float) at.z, 1F);
+        pose.last().pose().mul(panelPose);
         WorldPainter painter = new WorldPainter(sink, pose, Minecraft.getInstance().font, width, height, guiTextures);
         ui.paintTree(painter);
         ui.paintLayers(painter);
         painter.seal(0F, 0F, width, height);
         painter.submit(order());
         pose.popPose();
-    }
-
-    /** One panel pixel along +Z, into the panel: away from the side it is read from. */
-    private Vec3 normal() {
-        return right.cross(down).normalize().scale(right.length());
     }
 
     /** Farther panels draw first, so a nearer one covers them; 4096 runs each before ranges meet. */

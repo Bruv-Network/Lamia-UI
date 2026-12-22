@@ -22,7 +22,6 @@ import dev.lamia.ui.style.Transform;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -40,11 +39,13 @@ public class Element implements Styleable {
 
     /** Anti-aliased edges, text shadows and item counts draw a little past a box. */
     private static final float REACH_MARGIN = 2F;
+    private static final int DISABLED_BIT = 1 << PseudoState.DISABLED.ordinal();
+    private static final int FOCUSED_BIT = 1 << PseudoState.FOCUSED.ordinal();
 
     private final String type;
     private String id;
     private final Set<String> classes = new LinkedHashSet<>();
-    private final EnumSet<PseudoState> states = EnumSet.noneOf(PseudoState.class);
+    private int stateMask;
     private final Map<Property<?>, Declaration> inline = new LinkedHashMap<>();
 
     private Element parent;
@@ -68,7 +69,9 @@ public class Element implements Styleable {
     private StyleAnimator animator;
     private List<Cascade.Match> matches = List.of();
     private boolean styleDirty = true;
+    private boolean subtreeStyleDirty = true;
     private boolean animationDirty;
+    private boolean queuedAnimating;
     /** A fresh layout node has taffy's defaults until it is given this element's style. */
     private boolean nodeStyled;
     private Box box = Box.EMPTY;
@@ -77,9 +80,10 @@ public class Element implements Styleable {
     private int parentX = Integer.MIN_VALUE, parentY;
     /** A scroll offset or a new element at or below this one, which the layout alone would not show. */
     private boolean placeAgain;
-    /** Where this subtree draws (x0, y0, x1, y1) before this element's own transform; null until worked out again. */
-    private float[] reach;
-    /** Children by z-index; null until sorted again. */
+    /** Where this subtree draws (x0, y0, x1, y1) in parent space (after this element's transform). */
+    private boolean reachValid;
+    private float reachX0, reachY0, reachX1, reachY1;
+    /** Children by z-index; null until computed again. Points to {@link #children} when already in order. */
     private List<Element> paintOrder;
 
     public Element(String type) {
@@ -113,7 +117,17 @@ public class Element implements Styleable {
 
     @Override
     public boolean hasState(PseudoState state) {
-        return states.contains(state);
+        return (stateMask & (1 << state.ordinal())) != 0;
+    }
+
+    @Override
+    public Iterable<String> styleClasses() {
+        return classes;
+    }
+
+    @Override
+    public int stateMask() {
+        return stateMask;
     }
 
     @Override
@@ -150,14 +164,21 @@ public class Element implements Styleable {
     }
 
     public <S extends Element> S setState(PseudoState state, boolean on) {
-        if (on ? states.add(state) : states.remove(state)) markStyleDirty();
+        int bit = 1 << state.ordinal();
+        int next = on ? (stateMask | bit) : (stateMask & ~bit);
+        if (next != stateMask) {
+            stateMask = next;
+            Cascade cascade = ui == null ? null : ui.cascade();
+            if (cascade == null || cascade.affectsDescendants(this, state)) markStyleDirty();
+            else markSelfStyleDirty();
+        }
         return self();
     }
 
     /** Inline declarations in stylesheet syntax, such as {@code "width: 40; color: #fff"}. */
     public <S extends Element> S style(String declarations) {
         for (Declaration declaration : Stylesheet.parseInline(declarations)) inline.put(declaration.property(), declaration);
-        markStyleDirty();
+        markSelfStyleDirty();
         return self();
     }
 
@@ -166,7 +187,7 @@ public class Element implements Styleable {
         Declaration previous = inline.get(property);
         if (previous != null && !previous.important() && previous.value().equals(value)) return self();
         inline.put(property, Declaration.of(property, value));
-        markStyleDirty();
+        markSelfStyleDirty();
         return self();
     }
 
@@ -178,7 +199,7 @@ public class Element implements Styleable {
     }
 
     public <S extends Element> S clearStyle(Property<?> property) {
-        if (inline.remove(property) != null) markStyleDirty();
+        if (inline.remove(property) != null) markSelfStyleDirty();
         return self();
     }
 
@@ -323,7 +344,7 @@ public class Element implements Styleable {
 
     /** False when this element or an ancestor is disabled. */
     public boolean isEnabled() {
-        for (Element e = this; e != null; e = e.parent) if (e.states.contains(PseudoState.DISABLED)) return false;
+        for (Element e = this; e != null; e = e.parent) if ((e.stateMask & DISABLED_BIT) != 0) return false;
         return true;
     }
 
@@ -334,7 +355,7 @@ public class Element implements Styleable {
     }
 
     public boolean isFocused() {
-        return states.contains(PseudoState.FOCUSED);
+        return (stateMask & FOCUSED_BIT) != 0;
     }
 
     /** Gives this element focus if it can take it. */
@@ -482,9 +503,51 @@ public class Element implements Styleable {
         return null;
     }
 
+    /** Expands this element's pre-transform reach for content drawn past its box. */
+    protected void expandContentReach(int x, int y, int width, int height) {
+        float[] content = contentReach(x, y, width, height);
+        if (content != null) growReach(content[0], content[1], content[2], content[3]);
+    }
+
+    protected final void growReach(float x0, float y0, float x1, float y1) {
+        if (x0 < reachX0) reachX0 = x0;
+        if (y0 < reachY0) reachY0 = y0;
+        if (x1 > reachX1) reachX1 = x1;
+        if (y1 > reachY1) reachY1 = y1;
+    }
+
     /** What this element paints changed extent without a style or layout change, such as new text of the same size. */
     protected final void invalidateReach() {
-        for (Element element = this; element != null; element = element.parent) element.reach = null;
+        reachValid = false;
+        invalidateParentReach();
+    }
+
+    /** Recomputes a leaf's reach and skips invalidating ancestors when the new reach still stays within the parent's. */
+    protected final void refreshLeafReach() {
+        if (children.isEmpty() && visible() && parent != null && parent.reachValid
+                && (parent.clipsChildren() || parent.style.get(Properties.TRANSFORM).isIdentity())) {
+            reachValid = false;
+            ensureReach();
+            if (parent.clipsChildren() || (reachX0 >= parent.reachX0 && reachY0 >= parent.reachY0
+                    && reachX1 <= parent.reachX1 && reachY1 <= parent.reachY1)) {
+                return;
+            }
+            invalidateParentReach();
+            return;
+        }
+        invalidateReach();
+    }
+
+    private void invalidateParentReach() {
+        for (Element element = parent; element != null && element.reachValid; element = element.parent) {
+            if (element.clipsChildren()) break;
+            element.reachValid = false;
+        }
+    }
+
+    /** Whether {@link #onPlaced} needs to run for this instance; built-in leaves that leave it empty return false. */
+    protected boolean observesPlacement() {
+        return getClass() != Element.class;
     }
 
     /** Resource packs reloaded: language, fonts and textures may differ. Content caches are dropped here. */
@@ -520,7 +583,8 @@ public class Element implements Styleable {
         syncLayoutChildren();
         for (Supplier<Subscription> binding : bindings) active.add(binding.get());
         styleDirty = true;
-        ui.markStyleDirty();
+        subtreeStyleDirty = true;
+        markAncestorStyleDirty();
         ui.markLayoutDirty();
         onAttach();
     }
@@ -528,6 +592,7 @@ public class Element implements Styleable {
     void detach() {
         onDetach();
         if (animator != null) animator.clear();
+        queuedAnimating = false;
         cascaded = null;
         ui.input().forget(this);
         for (Subscription subscription : active) subscription.close();
@@ -549,31 +614,62 @@ public class Element implements Styleable {
         ui.markLayoutDirty();
     }
 
+    private void markAncestorStyleDirty() {
+        for (Element e = parent; e != null && !e.subtreeStyleDirty; e = e.parent) e.subtreeStyleDirty = true;
+        if (ui != null) ui.markStyleDirty();
+    }
+
+    private void markSelfStyleDirty() {
+        markAncestorStyleDirty();
+        styleDirty = true;
+        subtreeStyleDirty = true;
+    }
+
     /** Selectors can depend on ancestors and inherited values flow down, so the whole subtree restyles. */
     public final void markStyleDirty() {
-        if (ui != null) ui.markStyleDirty();
+        markAncestorStyleDirty();
         if (styleDirty) return;
         styleDirty = true;
-        for (Element child : children) child.markStyleDirty();
+        subtreeStyleDirty = true;
+        for (int i = 0, n = children.size(); i < n; i++) children.get(i).markSubtreeDirty();
+    }
+
+    boolean markQueuedAnimating() {
+        if (queuedAnimating) return false;
+        queuedAnimating = true;
+        return true;
+    }
+
+    void clearQueuedAnimating() {
+        queuedAnimating = false;
+    }
+
+    private void markSubtreeDirty() {
+        if (styleDirty) return;
+        styleDirty = true;
+        subtreeStyleDirty = true;
+        for (int i = 0, n = children.size(); i < n; i++) children.get(i).markSubtreeDirty();
     }
 
     void markAnimationDirty() {
         animationDirty = true;
-        if (ui != null) ui.markStyleDirty();
+        markAncestorStyleDirty();
     }
 
     void restyle(Cascade cascade, ComputedStyle parentStyle, boolean force) {
         boolean recascade = styleDirty || force;
+        if (!recascade && !animationDirty && !subtreeStyleDirty) return;
+        subtreeStyleDirty = false;
         if (recascade || animationDirty) {
             ComputedStyle previousCascade = cascaded;
             if (recascade) {
                 List<Cascade.Match> found = ui.inspecting() ? new ArrayList<>() : null;
-                cascaded = cascade.compute(this, List.copyOf(inline.values()), List.of(), parentStyle, found);
+                cascaded = cascade.compute(this, inline.isEmpty() ? List.of() : inline.values(), List.of(), parentStyle, found);
                 matches = found == null ? List.of() : List.copyOf(found);
             }
             ComputedStyle next = animated(previousCascade, cascade);
             ComputedStyle.Change change = next.changeFrom(style);
-            if (change != ComputedStyle.Change.NONE) invalidateReach();
+            boolean reachChanged = change == ComputedStyle.Change.LAYOUT || next.reachDiffers(style);
             if (parent != null && !next.get(Properties.Z_INDEX).equals(style.get(Properties.Z_INDEX))) parent.paintOrder = null;
             if (change == ComputedStyle.Change.LAYOUT || !nodeStyled) {
                 node.setStyle(next);
@@ -584,18 +680,15 @@ public class Element implements Styleable {
             style = next;
             styleDirty = false;
             animationDirty = false;
-            for (Element child : children) child.restyle(cascade, style, force || inheritedChanged);
+            if (reachChanged) {
+                if (change == ComputedStyle.Change.LAYOUT) invalidateReach();
+                else refreshLeafReach();
+            }
+            boolean childForce = force || inheritedChanged;
+            for (int i = 0, n = children.size(); i < n; i++) children.get(i).restyle(cascade, style, childForce);
             return;
         }
-        for (Element child : children) child.restyle(cascade, style, false);
-    }
-
-    /**
-     * A value this element only inherits follows its parent, animation and all; its own transition would restart on
-     * every frame of the parent's.
-     */
-    private boolean followsParent(Property<?> property) {
-        return parent != null && property.inherited() && !cascaded.isDeclared(property);
+        for (int i = 0, n = children.size(); i < n; i++) children.get(i).restyle(cascade, style, false);
     }
 
     /** Lays running transitions and animations over the cascaded style and keeps the UI ticking while they run. */
@@ -605,51 +698,119 @@ public class Element implements Styleable {
             if (!wanted) return cascaded;
             animator = new StyleAnimator();
         }
-        List<StyleAnimator.Ended> ended = new ArrayList<>();
+        List<StyleAnimator.Ended> ended = ui.endedScratch();
         double now = ui.now();
         ComputedStyle shown = animator.apply(previousCascade, cascaded, previousCascade == null ? null : style, now,
-                cascade::keyframes, this::followsParent, ended);
+                cascade, parent != null, ended);
         if (animator.isRunning(now)) ui.keepAnimating(this);
-        for (StyleAnimator.Ended end : ended) ui.ended(this, end);
+        for (int i = 0, n = ended.size(); i < n; i++) ui.ended(this, ended.get(i));
         return shown;
     }
 
     /** Places this subtree under a parent at {@code (parentX, parentY)}, unless nothing in it moved. */
     void place(int parentX, int parentY) {
-        if (parentX == this.parentX && parentY == this.parentY && !placeAgain && !node.moved()) return;
+        boolean layoutMoved = node.moved();
+        if (parentX == this.parentX && parentY == this.parentY && !placeAgain && !layoutMoved) return;
+        if (layoutMoved || this.parentX == Integer.MIN_VALUE) {
+            this.parentX = parentX;
+            this.parentY = parentY;
+            placeAgain = false;
+            reachValid = false;
+            box = node.box();
+            x = parentX + Math.round(box.x());
+            y = parentY + Math.round(box.y());
+            if (observesPlacement()) ui.placed(this);
+            int childX = x - Math.round(scrollX), childY = y - Math.round(scrollY);
+            for (int i = 0, n = children.size(); i < n; i++) children.get(i).place(childX, childY);
+            node.placed();
+            return;
+        }
+        int dx = parentX - this.parentX, dy = parentY - this.parentY;
+        if (!placeAgain) {
+            shiftSubtree(dx, dy);
+            return;
+        }
         this.parentX = parentX;
         this.parentY = parentY;
         placeAgain = false;
-        reach = null;
-        box = node.box();
-        x = parentX + Math.round(box.x());
-        y = parentY + Math.round(box.y());
-        ui.placed(this);
-        for (Element child : children) child.place(x - Math.round(scrollX), y - Math.round(scrollY));
-        node.placed();
+        x += dx;
+        y += dy;
+        if (!clipsChildren()) {
+            invalidateReach();
+        } else if (reachValid && (dx != 0 || dy != 0)) {
+            reachX0 += dx;
+            reachY0 += dy;
+            reachX1 += dx;
+            reachY1 += dy;
+        }
+        if (observesPlacement()) ui.placed(this);
+        int childX = x - Math.round(scrollX), childY = y - Math.round(scrollY);
+        for (int i = 0, n = children.size(); i < n; i++) children.get(i).place(childX, childY);
+    }
+
+    /** Translates a settled subtree whose own layout and scroll offsets did not change. */
+    private void shiftSubtree(int dx, int dy) {
+        parentX += dx;
+        parentY += dy;
+        x += dx;
+        y += dy;
+        if (reachValid) {
+            reachX0 += dx;
+            reachY0 += dy;
+            reachX1 += dx;
+            reachY1 += dy;
+        }
+        if (observesPlacement()) ui.placed(this);
+        for (int i = 0, n = children.size(); i < n; i++) children.get(i).shiftSubtree(dx, dy);
     }
 
     /** Children in paint order: ascending z-index, tree order among equals. */
     protected final List<Element> paintOrder() {
+        List<Element> order = paintOrderRaw();
+        return order == children ? Collections.unmodifiableList(children) : order;
+    }
+
+    private List<Element> paintOrderRaw() {
         if (paintOrder == null) {
-            List<Element> order = new ArrayList<>(children);
-            order.sort(Comparator.comparingInt(e -> e.style.get(Properties.Z_INDEX)));
-            paintOrder = Collections.unmodifiableList(order);
+            int n = children.size();
+            boolean ordered = true;
+            if (n > 1) {
+                int prev = children.get(0).style.get(Properties.Z_INDEX);
+                for (int i = 1; i < n; i++) {
+                    int z = children.get(i).style.get(Properties.Z_INDEX);
+                    if (z < prev) {
+                        ordered = false;
+                        break;
+                    }
+                    prev = z;
+                }
+            }
+            if (ordered) {
+                paintOrder = children;
+            } else {
+                List<Element> order = new ArrayList<>(children);
+                order.sort(Comparator.comparingInt(e -> e.style.get(Properties.Z_INDEX)));
+                paintOrder = Collections.unmodifiableList(order);
+            }
         }
         return paintOrder;
     }
 
     /** Paints this subtree; a subclass draws through {@link #paintContent}, which culling knows about. */
     public final void paint(Painter painter) {
-        paint(painter, null);
+        paint(painter, false, 0F, 0F, 0F, 0F);
     }
 
-    /** Paints unless this reaches nothing of {@code visible} (parent space); null under a transform, as clips differ. */
-    void paint(Painter painter, float[] visible) {
+    /** Paints unless this reaches nothing of the visible rectangle in parent space. */
+    void paint(Painter painter, boolean hasClip, float vx0, float vy0, float vx1, float vy1) {
         if (!visible()) return;
         Transform transform = style.get(Properties.TRANSFORM);
-        if (visible != null && !overlaps(reachIn(transform), visible)) return;
-        float[] inner = transform.isIdentity() ? visible : null;
+        if (hasClip) {
+            ensureReach();
+            if (reachX0 >= vx1 || vx0 >= reachX1 || reachY0 >= vy1 || vy0 >= reachY1) return;
+        }
+        boolean innerClip = hasClip && transform.isIdentity();
+        float ix0 = vx0, iy0 = vy0, ix1 = vx1, iy1 = vy1;
         float opacity = style.get(Properties.OPACITY);
         int w = width(), h = height();
         if (!transform.isIdentity()) {
@@ -662,66 +823,72 @@ public class Element implements Styleable {
                 Math.round(box.innerWidth()), Math.round(box.innerHeight()));
         boolean clip = clipsChildren();
         if (clip) {
-            int[] r = paddingBox();
-            painter.pushClip(r[0], r[1], r[2], r[3]);
-            inner = inner == null ? new float[] {r[0], r[1], r[2], r[3]}
-                    : new float[] {Math.max(inner[0], r[0]), Math.max(inner[1], r[1]), Math.min(inner[2], r[2]), Math.min(inner[3], r[3])};
+            float[] border = box.border();
+            int rx0 = x + Math.round(border[3]);
+            int ry0 = y + Math.round(border[0]);
+            int rx1 = x + w - Math.round(border[1]);
+            int ry1 = y + h - Math.round(border[2]);
+            painter.pushClip(rx0, ry0, rx1, ry1);
+            if (innerClip) {
+                ix0 = Math.max(ix0, rx0);
+                iy0 = Math.max(iy0, ry0);
+                ix1 = Math.min(ix1, rx1);
+                iy1 = Math.min(iy1, ry1);
+            } else {
+                innerClip = true;
+                ix0 = rx0;
+                iy0 = ry0;
+                ix1 = rx1;
+                iy1 = ry1;
+            }
         }
-        for (Element child : paintOrder()) child.paint(painter, inner);
+        List<Element> order = paintOrderRaw();
+        for (int i = 0, n = order.size(); i < n; i++) order.get(i).paint(painter, innerClip, ix0, iy0, ix1, iy1);
         if (clip) painter.popClip();
         if (opacity < 1F) painter.popOpacity();
         if (!transform.isIdentity()) painter.popTransform();
     }
 
-    /** Where this subtree draws, before this element's transform: its box, its content and its children's reach. */
-    private float[] reach() {
-        if (reach != null) return reach;
-        float[] out = {x - REACH_MARGIN, y - REACH_MARGIN, x + width() + REACH_MARGIN, y + height() + REACH_MARGIN};
-        float[] content = contentReach(x + Math.round(box.contentLeft()), y + Math.round(box.contentTop()),
+    /** Computes parent-space bounds of this subtree, with its own transform applied. */
+    private void ensureReach() {
+        if (reachValid) return;
+        int w = width(), h = height();
+        reachX0 = x - REACH_MARGIN;
+        reachY0 = y - REACH_MARGIN;
+        reachX1 = x + w + REACH_MARGIN;
+        reachY1 = y + h + REACH_MARGIN;
+        expandContentReach(x + Math.round(box.contentLeft()), y + Math.round(box.contentTop()),
                 Math.round(box.innerWidth()), Math.round(box.innerHeight()));
-        if (content != null) grow(out, content);
-        float[] inside = null;
-        for (Element child : children) {
-            if (!child.visible()) continue;
-            float[] r = child.reachIn(child.style.get(Properties.TRANSFORM));
-            if (inside == null) inside = r.clone();
-            else grow(inside, r);
+        if (!clipsChildren()) {
+            for (int i = 0, n = children.size(); i < n; i++) {
+                Element child = children.get(i);
+                if (!child.visible()) continue;
+                child.ensureReach();
+                if (child.reachX0 < reachX0) reachX0 = child.reachX0;
+                if (child.reachY0 < reachY0) reachY0 = child.reachY0;
+                if (child.reachX1 > reachX1) reachX1 = child.reachX1;
+                if (child.reachY1 > reachY1) reachY1 = child.reachY1;
+            }
         }
-        if (inside != null && clipsChildren()) {
-            int[] p = paddingBox();
-            inside = new float[] {Math.max(inside[0], p[0]), Math.max(inside[1], p[1]), Math.min(inside[2], p[2]),
-                    Math.min(inside[3], p[3])};
+        Transform transform = style.get(Properties.TRANSFORM);
+        if (!transform.isIdentity()) {
+            float r0 = reachX0, r1 = reachY0, r2 = reachX1, r3 = reachY1;
+            float cx = x + w / 2F, cy = y + h / 2F;
+            double angle = Math.toRadians(transform.rotation());
+            float scale = transform.scale();
+            float cos = (float) Math.cos(angle) * scale, sin = (float) Math.sin(angle) * scale;
+            float tx = cx + transform.translateX(), ty = cy + transform.translateY();
+            float dx0 = r0 - cx, dx1 = r2 - cx, dy0 = r1 - cy, dy1 = r3 - cy;
+            float ax = tx + dx0 * cos - dy0 * sin, ay = ty + dx0 * sin + dy0 * cos;
+            float bx = tx + dx1 * cos - dy0 * sin, by = ty + dx1 * sin + dy0 * cos;
+            float px = tx + dx0 * cos - dy1 * sin, py = ty + dx0 * sin + dy1 * cos;
+            float qx = tx + dx1 * cos - dy1 * sin, qy = ty + dx1 * sin + dy1 * cos;
+            reachX0 = Math.min(Math.min(ax, bx), Math.min(px, qx));
+            reachY0 = Math.min(Math.min(ay, by), Math.min(py, qy));
+            reachX1 = Math.max(Math.max(ax, bx), Math.max(px, qx));
+            reachY1 = Math.max(Math.max(ay, by), Math.max(py, qy));
         }
-        if (inside != null && inside[0] < inside[2] && inside[1] < inside[3]) grow(out, inside);
-        reach = out;
-        return out;
-    }
-
-    /** {@link #reach()} through {@code transform} about this element's centre: its bounding box in the parent's space. */
-    private float[] reachIn(Transform transform) {
-        float[] r = reach();
-        if (transform.isIdentity()) return r;
-        float cx = x + width() / 2F, cy = y + height() / 2F;
-        double angle = Math.toRadians(transform.rotation());
-        float cos = (float) Math.cos(angle) * transform.scale(), sin = (float) Math.sin(angle) * transform.scale();
-        float[] out = {Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, Float.NEGATIVE_INFINITY};
-        for (int corner = 0; corner < 4; corner++) {
-            float dx = (corner % 2 == 0 ? r[0] : r[2]) - cx, dy = (corner < 2 ? r[1] : r[3]) - cy;
-            float px = cx + transform.translateX() + dx * cos - dy * sin, py = cy + transform.translateY() + dx * sin + dy * cos;
-            grow(out, new float[] {px, py, px, py});
-        }
-        return out;
-    }
-
-    private static void grow(float[] into, float[] by) {
-        into[0] = Math.min(into[0], by[0]);
-        into[1] = Math.min(into[1], by[1]);
-        into[2] = Math.max(into[2], by[2]);
-        into[3] = Math.max(into[3], by[3]);
-    }
-
-    private static boolean overlaps(float[] a, float[] b) {
-        return a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+        reachValid = true;
     }
 
     /** From style alone; a subclass that hides on other grounds calls {@link #invalidateReach} when they change. */
@@ -735,33 +902,33 @@ public class Element implements Styleable {
         return style.get(Properties.OVERFLOW) == Keywords.Overflow.HIDDEN;
     }
 
-    /** x0, y0, x1, y1 of the border box less the border: what {@code overflow: hidden} clips children to. */
-    private int[] paddingBox() {
-        float[] border = box.border();
-        return new int[] {x + Math.round(border[3]), y + Math.round(border[0]),
-                x + width() - Math.round(border[1]), y + height() - Math.round(border[2])};
-    }
-
     /** The topmost visible element under the point in this subtree, or null. Transforms are inverted. */
     public Element elementAt(float px, float py) {
         if (!visible()) return null;
+        ensureReach();
+        if (px < reachX0 || py < reachY0 || px >= reachX1 || py >= reachY1) return null;
         Transform transform = style.get(Properties.TRANSFORM);
+        int w = width(), h = height();
         if (!transform.isIdentity()) {
-            float cx = x + width() / 2F, cy = y + height() / 2F;
+            float cx = x + w / 2F, cy = y + h / 2F;
             float dx = px - transform.translateX() - cx, dy = py - transform.translateY() - cy;
             double angle = -Math.toRadians(transform.rotation());
             float cos = (float) Math.cos(angle), sin = (float) Math.sin(angle);
             px = cx + (dx * cos - dy * sin) / transform.scale();
             py = cy + (dx * sin + dy * cos) / transform.scale();
         }
-        boolean inside = px >= x && py >= y && px < x + width() && py < y + height();
+        boolean inside = px >= x && py >= y && px < x + w && py < y + h;
         boolean childrenReachable = true;
         if (clipsChildren()) {
-            int[] r = paddingBox();
-            childrenReachable = px >= r[0] && py >= r[1] && px < r[2] && py < r[3];
+            float[] border = box.border();
+            int rx0 = x + Math.round(border[3]);
+            int ry0 = y + Math.round(border[0]);
+            int rx1 = x + w - Math.round(border[1]);
+            int ry1 = y + h - Math.round(border[2]);
+            childrenReachable = px >= rx0 && py >= ry0 && px < rx1 && py < ry1;
         }
         if (childrenReachable) {
-            List<Element> order = paintOrder();
+            List<Element> order = paintOrderRaw();
             for (int i = order.size() - 1; i >= 0; i--) {
                 Element hit = order.get(i).elementAt(px, py);
                 if (hit != null) return hit;
@@ -775,7 +942,7 @@ public class Element implements Styleable {
         StringBuilder out = new StringBuilder(type);
         if (id != null) out.append('#').append(id);
         for (String name : classes) out.append('.').append(name);
-        for (PseudoState state : states) out.append(':').append(state.cssName());
+        for (PseudoState state : PseudoState.values()) if (hasState(state)) out.append(':').append(state.cssName());
         return out.toString();
     }
 }

@@ -96,7 +96,13 @@ public final class Properties {
     public static final Property<List<AnimationSpec>> ANIMATION = paint("animation", List.of(), false, AnimationSpec::parseList);
     public static final Property<Integer> Z_INDEX = register("z-index", 0, false, Effect.PAINT, t -> Math.round(Values.number(t)), (a, b, t) -> Math.round(a + (b - a) * t));
 
+    static final Property<?>[] ARRAY = ALL.toArray(Property<?>[]::new);
+    static final Property<?>[] INHERITED = ALL.stream().filter(Property::inherited).toArray(Property<?>[]::new);
+    static final Property<?>[] ANIMATABLE = ALL.stream().filter(Property::animatable).toArray(Property<?>[]::new);
+    private static final List<Property<?>> ALL_VIEW = Collections.unmodifiableList(ALL);
+
     static {
+        if (ARRAY.length > Long.SIZE) throw new IllegalStateException("too many properties for bitmask: " + ARRAY.length);
         box("margin", MARGIN_TOP, MARGIN_RIGHT, MARGIN_BOTTOM, MARGIN_LEFT);
         box("padding", PADDING_TOP, PADDING_RIGHT, PADDING_BOTTOM, PADDING_LEFT);
         box("inset", TOP, RIGHT, BOTTOM, LEFT);
@@ -115,7 +121,7 @@ public final class Properties {
     private Properties() {}
 
     public static List<Property<?>> all() {
-        return Collections.unmodifiableList(ALL);
+        return ALL_VIEW;
     }
 
     public static Property<?> byName(String name) {

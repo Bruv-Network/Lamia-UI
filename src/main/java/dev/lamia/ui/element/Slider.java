@@ -23,6 +23,7 @@ public class Slider extends Element {
     private final Label label = new Label("");
     private double step = 0.01D;
     private Runnable onRelease = () -> {};
+    private int thumbOffset = Integer.MIN_VALUE;
 
     public Slider(double initial, Function<Double, Component> text) {
         super("slider");
@@ -84,7 +85,10 @@ public class Slider extends Element {
     /** Truncated, as vanilla places the handle at {@code (int) (value * (width - 8))}. */
     private void positionThumb() {
         float travel = Math.max(0, width() - thumb.width());
-        thumb.style(Properties.TRANSFORM, new Transform((int) (value.get() * travel), 0F, 1F, 0F));
+        int offset = (int) (value.get() * travel);
+        if (offset == thumbOffset) return;
+        thumbOffset = offset;
+        thumb.style(Properties.TRANSFORM, new Transform(offset, 0F, 1F, 0F));
     }
 
     private void key(KeyboardEvent e) {

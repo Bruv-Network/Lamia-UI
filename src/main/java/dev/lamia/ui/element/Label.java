@@ -7,10 +7,8 @@ import dev.lamia.ui.layout.Measure;
 import dev.lamia.ui.paint.Painter;
 import dev.lamia.ui.style.Keywords;
 import dev.lamia.ui.style.Properties;
-import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.network.chat.Component;
@@ -27,28 +25,17 @@ public class Label extends Element {
     private static final int WIDTHS = 4;
 
     private Component text;
-    private final List<Wrapped> wrapped = new ArrayList<>(WIDTHS);
+    private final float[] wrapLimits = new float[WIDTHS];
+    @SuppressWarnings("unchecked")
+    private final List<FontLine>[] wrapLines = new List[WIDTHS];
+    private int wrapCount;
     private int widestWord = -1;
-    private final Map<Kind, Answer> answers = new HashMap<>();
 
-    private record Wrapped(float limit, List<FontLine> lines) {}
-
-    /** Measure's inputs; a record compares NaN, a free dimension, as equal to itself. */
-    private record Query(float knownWidth, float knownHeight, float availableWidth, float availableHeight) {}
-
-    private record Answer(Query query, Measure.Size size) {}
-
-    /** A query's kind: which sizes are known, and each available space as min-content, max-content or definite. */
-    private record Kind(boolean knownWidth, boolean knownHeight, int availableWidth, int availableHeight) {
-        static Kind of(Query query) {
-            return new Kind(!Float.isNaN(query.knownWidth()), !Float.isNaN(query.knownHeight()),
-                    space(query.availableWidth()), space(query.availableHeight()));
-        }
-
-        private static int space(float available) {
-            return available == 0F ? 0 : Float.isInfinite(available) ? 1 : 2;
-        }
-    }
+    private int[] answerKinds = new int[4];
+    private float[] qKnownW = new float[4], qKnownH = new float[4];
+    private float[] qAvailW = new float[4], qAvailH = new float[4];
+    private float[] ansW = new float[4], ansH = new float[4];
+    private int answerCount;
 
     public Label(Component text) {
         super("label");
@@ -70,12 +57,12 @@ public class Label extends Element {
     public Label text(Component text) {
         if (text.equals(this.text)) return this;
         this.text = text;
-        wrapped.clear();
+        wrapCount = 0;
         widestWord = -1;
         if (answersHold()) {
-            invalidateReach();
+            refreshLeafReach();
         } else {
-            answers.clear();
+            answerCount = 0;
             invalidateMeasure();
         }
         return this;
@@ -87,39 +74,90 @@ public class Label extends Element {
     }
 
     @Override
+    protected boolean observesPlacement() {
+        return getClass() != Label.class;
+    }
+
+    @Override
     protected void onResourcesReloaded() {
-        wrapped.clear();
+        wrapCount = 0;
         widestWord = -1;
-        answers.clear();
+        answerCount = 0;
     }
 
     @Override
     protected Measure measure() {
         return (knownWidth, knownHeight, availableWidth, availableHeight) -> {
-            Query query = new Query(knownWidth, knownHeight, availableWidth, availableHeight);
-            Measure.Size size = answer(query);
-            answers.put(Kind.of(query), new Answer(query, size));
-            return size;
+            float width = Float.isNaN(knownWidth) ? availableWidth : knownWidth;
+            if (width == 0F && wraps()) width = widestWord();
+            List<FontLine> measured = layoutLines(width);
+            int widest = 0;
+            for (int i = 0, n = measured.size(); i < n; i++) widest = Math.max(widest, measured.get(i).width());
+            float outW = Float.isNaN(knownWidth) ? widest : knownWidth;
+            float outH = measured.size() * font().lineHeight;
+            recordAnswer(kindOf(knownWidth, knownHeight, availableWidth, availableHeight),
+                    knownWidth, knownHeight, availableWidth, availableHeight, outW, outH);
+            return new Measure.Size(outW, outH);
         };
+    }
+
+    private void recordAnswer(int kind, float kw, float kh, float aw, float ah, float outW, float outH) {
+        for (int i = 0; i < answerCount; i++) {
+            if (answerKinds[i] == kind) {
+                qKnownW[i] = kw;
+                qKnownH[i] = kh;
+                qAvailW[i] = aw;
+                qAvailH[i] = ah;
+                ansW[i] = outW;
+                ansH[i] = outH;
+                return;
+            }
+        }
+        if (answerCount == answerKinds.length) {
+            int next = answerCount * 2;
+            answerKinds = Arrays.copyOf(answerKinds, next);
+            qKnownW = Arrays.copyOf(qKnownW, next);
+            qKnownH = Arrays.copyOf(qKnownH, next);
+            qAvailW = Arrays.copyOf(qAvailW, next);
+            qAvailH = Arrays.copyOf(qAvailH, next);
+            ansW = Arrays.copyOf(ansW, next);
+            ansH = Arrays.copyOf(ansH, next);
+        }
+        int i = answerCount++;
+        answerKinds[i] = kind;
+        qKnownW[i] = kw;
+        qKnownH[i] = kh;
+        qAvailW[i] = aw;
+        qAvailH[i] = ah;
+        ansW[i] = outW;
+        ansH[i] = outH;
+    }
+
+    private static int kindOf(float knownWidth, float knownHeight, float availableWidth, float availableHeight) {
+        int kw = Float.isNaN(knownWidth) ? 0 : 1;
+        int kh = Float.isNaN(knownHeight) ? 0 : 1;
+        int aw = availableWidth == 0F ? 0 : Float.isInfinite(availableWidth) ? 1 : 2;
+        int ah = availableHeight == 0F ? 0 : Float.isInfinite(availableHeight) ? 1 : 2;
+        return ((kw * 2 + kh) * 3 + aw) * 3 + ah;
     }
 
     /** Whether the current text gives every remembered measure the size it gave before. */
     private boolean answersHold() {
-        if (answers.isEmpty()) return false;
-        for (Answer a : answers.values()) {
-            if (!answer(a.query()).equals(a.size())) return false;
+        if (answerCount == 0) return false;
+        int lineHeight = font().lineHeight;
+        boolean wrap = wraps();
+        for (int i = 0; i < answerCount; i++) {
+            float kw = qKnownW[i];
+            float width = Float.isNaN(kw) ? qAvailW[i] : kw;
+            if (width == 0F && wrap) width = widestWord();
+            List<FontLine> measured = layoutLines(width);
+            int widest = 0;
+            for (int j = 0, n = measured.size(); j < n; j++) widest = Math.max(widest, measured.get(j).width());
+            float outW = Float.isNaN(kw) ? widest : kw;
+            float outH = measured.size() * lineHeight;
+            if (Float.compare(outW, ansW[i]) != 0 || Float.compare(outH, ansH[i]) != 0) return false;
         }
         return true;
-    }
-
-    private Measure.Size answer(Query query) {
-        float width = Float.isNaN(query.knownWidth()) ? query.availableWidth() : query.knownWidth();
-        if (width == 0F && wraps()) width = widestWord();
-        List<FontLine> measured = layoutLines(width);
-        int widest = 0;
-        for (FontLine line : measured) widest = Math.max(widest, line.width());
-        return new Measure.Size(Float.isNaN(query.knownWidth()) ? widest : query.knownWidth(),
-                measured.size() * font().lineHeight);
     }
 
     @Override
@@ -128,7 +166,7 @@ public class Label extends Element {
         int color = computedStyle().get(Properties.COLOR);
         boolean shadow = computedStyle().get(Properties.TEXT_SHADOW);
         int lineHeight = font().lineHeight;
-        for (int i = 0; i < shown.size(); i++) {
+        for (int i = 0, n = shown.size(); i < n; i++) {
             FontLine line = shown.get(i);
             painter.text(line, lineX(line, x, width), y + i * lineHeight, color, shadow);
         }
@@ -136,16 +174,19 @@ public class Label extends Element {
 
     /** The lines as painted at the current box, which can run past it when they do not wrap. */
     @Override
-    protected float[] contentReach(int x, int y, int width, int height) {
+    protected void expandContentReach(int x, int y, int width, int height) {
         List<FontLine> shown = layoutLines(width);
-        if (shown.isEmpty()) return null;
+        if (shown.isEmpty()) return;
         float left = Float.POSITIVE_INFINITY, right = Float.NEGATIVE_INFINITY;
-        for (FontLine line : shown) {
-            left = Math.min(left, lineX(line, x, width));
-            right = Math.max(right, lineX(line, x, width) + line.width());
+        for (int i = 0, n = shown.size(); i < n; i++) {
+            FontLine line = shown.get(i);
+            int lx = lineX(line, x, width);
+            if (lx < left) left = lx;
+            int rx = lx + line.width();
+            if (rx > right) right = rx;
         }
         // A shadow falls one pixel right of and below the text.
-        return new float[] {left, y, right + 1F, y + shown.size() * font().lineHeight + 1F};
+        growReach(left, y, right + 1F, y + shown.size() * font().lineHeight + 1F);
     }
 
     private int lineX(FontLine line, int x, int width) {
@@ -168,12 +209,18 @@ public class Label extends Element {
 
     private List<FontLine> layoutLines(float width) {
         float limit = wraps() ? width : Float.POSITIVE_INFINITY;
-        for (Wrapped kept : wrapped) {
-            if (kept.limit() == limit) return kept.lines();
+        for (int i = 0; i < wrapCount; i++) {
+            if (wrapLimits[i] == limit) return wrapLines[i];
         }
         List<FontLine> lines = FontLine.wrap(font(), text, limit);
-        if (wrapped.size() == WIDTHS) wrapped.remove(WIDTHS - 1);
-        wrapped.add(0, new Wrapped(limit, lines));
+        int shift = Math.min(wrapCount, WIDTHS - 1);
+        for (int i = shift; i > 0; i--) {
+            wrapLimits[i] = wrapLimits[i - 1];
+            wrapLines[i] = wrapLines[i - 1];
+        }
+        wrapLimits[0] = limit;
+        wrapLines[0] = lines;
+        if (wrapCount < WIDTHS) wrapCount++;
         return lines;
     }
 

@@ -23,6 +23,7 @@ import dev.vfyjxf.taffy.style.TaffyDisplay;
 import dev.vfyjxf.taffy.style.TaffyPosition;
 import dev.vfyjxf.taffy.style.TaffyStyle;
 import dev.vfyjxf.taffy.style.TrackSizingFunction;
+import java.util.ArrayList;
 import java.util.List;
 
 /** Maps Lamia's computed style onto taffy's. Percentages are stored as fractions, as taffy expects. */
@@ -39,7 +40,12 @@ final class TaffyStyles {
             case NONE -> TaffyDisplay.NONE;
         };
         t.position = s.get(Properties.POSITION) == Keywords.Position.ABSOLUTE ? TaffyPosition.ABSOLUTE : TaffyPosition.RELATIVE;
-        t.flexDirection = FlexDirection.valueOf(s.get(Properties.FLEX_DIRECTION).name());
+        t.flexDirection = switch (s.get(Properties.FLEX_DIRECTION)) {
+            case ROW -> FlexDirection.ROW;
+            case COLUMN -> FlexDirection.COLUMN;
+            case ROW_REVERSE -> FlexDirection.ROW_REVERSE;
+            case COLUMN_REVERSE -> FlexDirection.COLUMN_REVERSE;
+        };
         t.flexWrap = switch (s.get(Properties.FLEX_WRAP)) {
             case NOWRAP -> FlexWrap.NO_WRAP;
             case WRAP -> FlexWrap.WRAP;
@@ -48,10 +54,10 @@ final class TaffyStyles {
         t.flexGrow = s.get(Properties.FLEX_GROW);
         t.flexShrink = s.get(Properties.FLEX_SHRINK);
         t.flexBasis = dimension(s.get(Properties.FLEX_BASIS));
-        t.justifyContent = AlignContent.valueOf(s.get(Properties.JUSTIFY_CONTENT).name());
-        t.alignContent = AlignContent.valueOf(s.get(Properties.ALIGN_CONTENT).name());
-        t.alignItems = AlignItems.valueOf(s.get(Properties.ALIGN_ITEMS).name());
-        t.alignSelf = AlignItems.valueOf(s.get(Properties.ALIGN_SELF).name());
+        t.justifyContent = alignContent(s.get(Properties.JUSTIFY_CONTENT));
+        t.alignContent = alignContent(s.get(Properties.ALIGN_CONTENT));
+        t.alignItems = alignItems(s.get(Properties.ALIGN_ITEMS));
+        t.alignSelf = alignItems(s.get(Properties.ALIGN_SELF));
         t.gap = TaffySize.of(lengthPercentage(s.get(Properties.COLUMN_GAP)), lengthPercentage(s.get(Properties.ROW_GAP)));
 
         t.size = size(s, Properties.WIDTH, Properties.HEIGHT);
@@ -106,15 +112,49 @@ final class TaffyStyles {
         };
     }
 
+    private static AlignContent alignContent(Keywords.Distribute d) {
+        return switch (d) {
+            case AUTO -> AlignContent.AUTO;
+            case START -> AlignContent.START;
+            case END -> AlignContent.END;
+            case FLEX_START -> AlignContent.FLEX_START;
+            case FLEX_END -> AlignContent.FLEX_END;
+            case CENTER -> AlignContent.CENTER;
+            case STRETCH -> AlignContent.STRETCH;
+            case SPACE_BETWEEN -> AlignContent.SPACE_BETWEEN;
+            case SPACE_EVENLY -> AlignContent.SPACE_EVENLY;
+            case SPACE_AROUND -> AlignContent.SPACE_AROUND;
+        };
+    }
+
+    private static AlignItems alignItems(Keywords.Align a) {
+        return switch (a) {
+            case AUTO -> AlignItems.AUTO;
+            case START -> AlignItems.START;
+            case END -> AlignItems.END;
+            case FLEX_START -> AlignItems.FLEX_START;
+            case FLEX_END -> AlignItems.FLEX_END;
+            case CENTER -> AlignItems.CENTER;
+            case BASELINE -> AlignItems.BASELINE;
+            case STRETCH -> AlignItems.STRETCH;
+        };
+    }
+
     private static List<TrackSizingFunction> tracks(List<Grid.Track> tracks) {
-        return tracks.stream().map(track -> switch (track.kind()) {
-            case PX -> TrackSizingFunction.fixed(track.value());
-            case PERCENT -> TrackSizingFunction.percent(track.value() / 100F);
-            case FR -> TrackSizingFunction.fr(track.value());
-            case AUTO -> TrackSizingFunction.auto();
-            case MIN_CONTENT -> TrackSizingFunction.minContent();
-            case MAX_CONTENT -> TrackSizingFunction.maxContent();
-        }).toList();
+        if (tracks.isEmpty()) return List.of();
+        List<TrackSizingFunction> out = new ArrayList<>(tracks.size());
+        for (int i = 0, n = tracks.size(); i < n; i++) {
+            Grid.Track track = tracks.get(i);
+            out.add(switch (track.kind()) {
+                case PX -> TrackSizingFunction.fixed(track.value());
+                case PERCENT -> TrackSizingFunction.percent(track.value() / 100F);
+                case FR -> TrackSizingFunction.fr(track.value());
+                case AUTO -> TrackSizingFunction.auto();
+                case MIN_CONTENT -> TrackSizingFunction.minContent();
+                case MAX_CONTENT -> TrackSizingFunction.maxContent();
+            });
+        }
+        return out;
     }
 
     private static TaffyLine<GridPlacement> lines(Grid.Lines lines) {

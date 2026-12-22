@@ -21,6 +21,7 @@ public class Scrollbar extends Element {
     private final DoubleConsumer onScroll;
     private float offset, max, page;
     private int thumbHeight;
+    private float thumbOffset = Float.NaN;
 
     public Scrollbar(DoubleConsumer onScroll) {
         super("scrollbar");
@@ -54,12 +55,21 @@ public class Scrollbar extends Element {
             thumbHeight = Math.min(size, track);
             thumb.style(Properties.HEIGHT, Length.px(thumbHeight));
         }
-        thumb.style(Properties.TRANSFORM, new Transform(0F, thumbTop(), 1F, 0F));
+        float top = thumbTop();
+        if (top != thumbOffset) {
+            thumbOffset = top;
+            thumb.style(Properties.TRANSFORM, new Transform(0F, top, 1F, 0F));
+        }
     }
 
     /** Mth.clamp's order: below the minimum wins even when the maximum is lower. */
     private static int clamp(int value, int min, int max) {
         return value < min ? min : Math.min(value, max);
+    }
+
+    @Override
+    protected boolean observesPlacement() {
+        return getClass() != Scrollbar.class;
     }
 
     private float thumbTop() {

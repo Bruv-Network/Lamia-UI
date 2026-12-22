@@ -38,6 +38,11 @@ public class Canvas extends Element {
     }
 
     @Override
+    protected boolean observesPlacement() {
+        return getClass() != Canvas.class;
+    }
+
+    @Override
     protected void paintContent(Painter painter, int x, int y, int width, int height) {
         painting.paint(painter, x, y, width, height);
     }

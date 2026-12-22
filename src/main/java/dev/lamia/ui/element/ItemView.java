@@ -36,6 +36,11 @@ public class ItemView extends Element {
     }
 
     @Override
+    protected boolean observesPlacement() {
+        return getClass() != ItemView.class;
+    }
+
+    @Override
     protected Measure measure() {
         return (knownWidth, knownHeight, availableWidth, availableHeight) -> new Measure.Size(
                 Float.isNaN(knownWidth) ? 16 : knownWidth, Float.isNaN(knownHeight) ? 16 : knownHeight);

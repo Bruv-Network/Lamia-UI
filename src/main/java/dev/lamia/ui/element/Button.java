@@ -34,4 +34,9 @@ public class Button extends Element {
         label.bindText(text);
         return this;
     }
+
+    @Override
+    protected boolean observesPlacement() {
+        return getClass() != Button.class;
+    }
 }

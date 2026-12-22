@@ -5,8 +5,7 @@ import dev.golem.core.render.GuiShapes;
 import dev.lamia.ui.element.Canvas;
 import dev.lamia.ui.paint.TextLine;
 import dev.lamia.ui.style.Colors;
-import java.util.ArrayDeque;
-import java.util.Deque;
+import java.util.Arrays;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.world.item.ItemStack;
@@ -21,7 +20,8 @@ public final class GuiPainter implements ClientPainter {
     private final GuiGraphicsExtractor graphics;
     private final Font font;
     private final GuiShapes.Batch shapes;
-    private final Deque<Float> opacities = new ArrayDeque<>();
+    private float[] opacities = new float[8];
+    private int opacityDepth;
     private float opacity = 1F;
 
     public GuiPainter(GuiGraphicsExtractor graphics, Font font) {
@@ -94,7 +94,7 @@ public final class GuiPainter implements ClientPainter {
     public void text(TextLine line, int x, int y, int argb, boolean shadow) {
         int color = Colors.multiplyAlpha(argb, opacity);
         if (Colors.alpha(color) < 4) return;
-        shapes.text(font, ((FontLine) line).text(), x, y, color, shadow);
+        ((FontLine) line).draw(shapes, font, x, y, color, shadow);
     }
 
     @Override
@@ -130,12 +130,13 @@ public final class GuiPainter implements ClientPainter {
 
     @Override
     public void pushOpacity(float factor) {
-        opacities.push(opacity);
+        if (opacityDepth == opacities.length) opacities = Arrays.copyOf(opacities, opacityDepth * 2);
+        opacities[opacityDepth++] = opacity;
         opacity *= factor;
     }
 
     @Override
     public void popOpacity() {
-        opacity = opacities.pop();
+        opacity = opacities[--opacityDepth];
     }
 }

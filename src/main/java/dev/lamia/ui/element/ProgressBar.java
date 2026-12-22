@@ -37,6 +37,11 @@ public class ProgressBar extends Element {
         return this;
     }
 
+    @Override
+    protected boolean observesPlacement() {
+        return getClass() != ProgressBar.class;
+    }
+
     /** The fill's background and opacity over the fraction of the content box, edges rounded as layout rounds them. */
     @Override
     protected void paintContent(Painter painter, int x, int y, int width, int height) {

@@ -80,8 +80,9 @@ public final class Input {
     public void pointerMove(float x, float y) {
         pointerX = x;
         pointerY = y;
-        List<Element> next = chain(ui.elementAt(x, y));
-        if (next.equals(hoverChain)) return;
+        Element hit = ui.elementAt(x, y);
+        if (matchesChain(hit, hoverChain)) return;
+        List<Element> next = chain(hit);
         List<Element> previous = hoverChain;
         hoverChain = next;
         for (Element left : previous) {
@@ -95,6 +96,14 @@ public final class Input {
             entered.setState(PseudoState.HOVER, true);
             dispatch(entered, new PointerEvent(EventType.ENTER, x, y, -1, 0, 0, 0F, 0F));
         }
+    }
+
+    private static boolean matchesChain(Element element, List<Element> chain) {
+        int i = 0, n = chain.size();
+        for (Element e = element; e != null; e = e.parent()) {
+            if (i >= n || chain.get(i++) != e) return false;
+        }
+        return i == n;
     }
 
     public boolean pointerDown(float x, float y, int button, int modifiers, boolean doubleClick) {

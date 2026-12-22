@@ -2,6 +2,45 @@
 
 ## 0.1.0 (unreleased)
 
+Engine, style, text and world-panel performance:
+
+- Cascade and selector matching: indexed rules in `Cascade` by subject id, class and type with precomputed rank bases
+  and thread-local rank scratch; precomputed `Selector` arrays and bitmask pseudo-state matching (`Styleable.stateMask`
+  and `styleClasses`), avoiding per-match iterator allocations.
+- Selective style dirtying: `Cascade.affectsDescendants` checks whether a pseudo-state change can affect descendant
+  selectors before dirtying subtrees, and inline `Element.style`/`clearStyle` dirty only the element itself (inherited
+  changes still flow down on restyle); `Element.restyle` skips clean subtrees via `subtreeStyleDirty`.
+- Animation and colour blending: `ComputedStyle` layers 1–2 animated property overrides over the cascaded base without
+  cloning its property array and compares shared-base styles in O(1); `StyleAnimator` caches animation specs, resolved
+  keyframes and its scratch overlay, and `Ui` tracks animating elements in swapped `ArrayList`s instead of rebuilding a
+  `LinkedHashSet` each frame; `Keyframes` precomputes per-property tracks; `Colors.mix` uses a 256-entry sRGB-to-linear
+  table and scalar OKLab math.
+- Placement, reach culling and hit-testing: `Element` stores primitive parent-space reach coordinates, stops reach
+  traversal/invalidation at clipping ancestors, checks leaf reach containment in `refreshLeafReach`, translates settled
+  subtrees with a tight `shiftSubtree` path on scroll, skips `onPlaced` queuing for built-in leaves, and reuses
+  already-sorted `children` for paint order; `Input.pointerMove` fast-paths unchanged hover chains; `Observable.set`
+  avoids copying its listener list on single-subscriber and unchanged-subscriber updates; `Slider` and `Scrollbar` guard
+  redundant thumb transform writes.
+- Layout and text wrapping: `IncrementalTree.Cache` uses a compact slot-ordered array with cached `LayoutOutput`s and a
+  single-node settle fast path; `LayoutTree.insets` reuses a shared zero array and `TaffyStyles` switches enums directly;
+  `FontLine.wrap` and `widestWord` fast-path plain printable ASCII LTR runs using a reload-aware glyph advance-width
+  cache, bypassing ICU bidi reordering; `Label` stores wrap and measure caches in flat primitive arrays.
+- Rendering and formatting: `Background.Sdf` caches its corner-radii array, `NineSlice` unrolls row draws, `GuiPainter`
+  and `WorldPainter` use primitive opacity stacks (and `WorldPainter` uses a flat 6-float affine transform stack),
+  `FontLine.draw(GuiShapes.Batch, ...)` passes plain ASCII slices directly to `GuiShapes.Batch.text` without wrapping
+  in `FormattedCharSequence`, `WorldPainter`/`WorldPanel` clip quads with scratch buffers, emit packed vertex arrays
+  via `SubmitSink.CustomGeometry`, skip identity clip inversion, and cache panel normals, and `TextBuffer` provides a
+  headless zero-allocation `CharSequence` formatter. Combined with Golem Core's frame-scoped vertex arena and 2-slot
+  multi-texture batching on 1.21.11+, 26.1 `DrawBench` 2,000-shape allocations dropped from 346 KB to 2.5 KB (`mixed`
+  from 3,097 KB to 2.6 KB, `text` from 2,456 KB to 49.5 KB) and 500-card `static`/`hover`/`scroll` allocations from
+  475 / 2,315 / 2,831 KB to 42.7 / 43.7 / 41.9 KB.
+- Verified with `UiStress` at 500 cards (10,006 elements): on 26.1 / 1.21.1 NeoForge, `scroll` update dropped from
+  2.31 / 1.91 ms to 0.17 / 0.15 ms (paint from 1.97 / 2.22 ms to 0.19 / 0.75 ms), `animated` update from 1.09 / 0.75 ms
+  to 0.17 / 0.15 ms, `hover` update from 0.25 / 0.22 ms to 0.009 / 0.008 ms, and `all` frame time from 11.58 / 11.60 ms
+  to 3.18 / 3.03 ms (paint from 2.29 / 3.10 ms to 0.23 / 0.88 ms, allocations per frame from 10.4 / 10.0 MB to
+  3.67 / 3.74 MB); Golem Profiler 10s 500-card `all` captures rose from 973 / 953 frames to 3,237 / 3,149 frames (p50
+  frame time 10.34 / 9.61 ms to 2.07 / 2.09 ms).
+
 Minecraft 26.4:
 
 - Supported versions: 26.4, 26.3, 26.2, 26.1, 1.21.11 and 1.21.1 on Fabric and NeoForge, 1.20.1 on Fabric and Forge.

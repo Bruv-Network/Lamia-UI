@@ -13,6 +13,11 @@ final class Viewport extends Element {
         setScroll(0F, y);
     }
 
+    @Override
+    protected boolean observesPlacement() {
+        return getClass() != Viewport.class;
+    }
+
     float innerHeight() {
         return box().innerHeight();
     }

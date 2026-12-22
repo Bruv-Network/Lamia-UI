@@ -11,6 +11,7 @@ public class Observable<T> {
 
     private T value;
     private final List<Consumer<? super T>> listeners = new ArrayList<>();
+    private Consumer<? super T>[] snapshot;
 
     public Observable(T initial) {
         this.value = initial;
@@ -28,10 +29,22 @@ public class Observable<T> {
      * Notifies subscribers only when the new value differs by {@code equals}. A listener that sets a newer value
      * ends this round: the nested call has already told everyone the newer one.
      */
+    @SuppressWarnings("unchecked")
     public void set(T next) {
         if (Objects.equals(value, next)) return;
         value = next;
-        for (Consumer<? super T> listener : List.copyOf(listeners)) {
+        int n = listeners.size();
+        if (n == 0) return;
+        if (n == 1) {
+            listeners.get(0).accept(next);
+            return;
+        }
+        Consumer<? super T>[] copy = snapshot;
+        if (copy == null) {
+            copy = listeners.toArray(new Consumer[n]);
+            snapshot = copy;
+        }
+        for (Consumer<? super T> listener : copy) {
             if (value != next) return;
             listener.accept(next);
         }
@@ -41,9 +54,13 @@ public class Observable<T> {
     public Subscription subscribe(Consumer<? super T> listener) {
         beforeSubscribe();
         listeners.add(listener);
+        snapshot = null;
         listener.accept(value);
         return () -> {
-            if (listeners.remove(listener)) afterUnsubscribe();
+            if (listeners.remove(listener)) {
+                snapshot = null;
+                afterUnsubscribe();
+            }
         };
     }
 
