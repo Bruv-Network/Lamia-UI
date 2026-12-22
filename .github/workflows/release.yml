@@ -1,0 +1,189 @@
+# Publishes a Lamia UI release: builds every node against Golem Core's main branch and attaches the jars to a GitHub
+# release. Release Golem Core first if this version needs changes it has not released yet.
+#
+# Modrinth and CurseForge uploads are off: golem.build.publish.modrinthProject and .curseforgeProject are blank in
+# gradle.properties, which makes the Publish step skip both sites.
+#
+# Trigger it by pushing a tag that matches mod.version in gradle.properties:
+#     git tag -a v0.2.0 -m "changelog text"        -> release
+#     git tag -a v0.2.0-beta.1 -m "changelog text" -> beta   (alpha likewise)
+#     git push origin v0.2.0
+# The changelog is the "## <version>" section of CHANGELOG.md, else the tag message. Or run it from the
+# Actions tab (workflow_dispatch).
+#
+# After a release (not a dry run) main gets the next mod.version, its last number raised by one.
+#
+# Repository secrets, once those uploads are on: MODRINTH_TOKEN, CURSEFORGE_TOKEN.
+name: Release
+
+on:
+  push:
+    # Not the pre-release workflow's v<version>-build.<n> tags.
+    tags: ['v*', '!v*-build.*']
+  workflow_dispatch:
+    inputs:
+      type:
+        description: Release type
+        type: choice
+        options: [release, beta, alpha]
+        default: release
+      changelog:
+        description: Changelog (blank uses this version's section of CHANGELOG.md)
+        default: ''
+      dry_run:
+        description: Dry run (build and log the uploads, upload nothing)
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: Lamia-UI
+    env:
+      MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+      CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
+      # ModDevGradle builds Minecraft through its binary pipeline whenever CI=true (GitHub always sets it).
+      # That jar keeps Forge's signature digests over remapped classes and loses parameter names, so build
+      # with the local recompile pipeline (same as prerelease.yml).
+      CI: "false"
+    steps:
+      # settings.gradle.kts includes ../Golem-Core, so both repositories sit side by side in the workspace.
+      - uses: actions/checkout@v7
+        with:
+          path: Lamia-UI
+
+      - uses: actions/checkout@v7
+        with:
+          repository: Warfactory-Official/Golem-Core
+          ref: main
+          path: Golem-Core
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: |
+            17
+            21
+            25
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: Release settings
+        id: cfg
+        env:
+          INPUT_TYPE: ${{ inputs.type }}
+          INPUT_CHANGELOG: ${{ inputs.changelog }}
+          INPUT_DRY: ${{ inputs.dry_run }}
+        run: |
+          version=$(grep -E '^mod.version=' gradle.properties | cut -d= -f2- | tr -d '[:space:]')
+          changelog="$RUNNER_TEMP/changelog.md"
+          : > "$changelog"
+
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            tag="$GITHUB_REF_NAME"
+            case "$tag" in
+              "v$version"|"v$version"-*) ;;
+              *) echo "::error::Tag $tag does not match mod.version $version in gradle.properties"; exit 1 ;;
+            esac
+            case "$tag" in *alpha*) type=alpha ;; *beta*|*pre*|*rc*) type=beta ;; *) type=release ;; esac
+            # actions/checkout fetches the tag as a lightweight ref; fetch the annotated object for its message.
+            git fetch --force origin "refs/tags/$tag:refs/tags/$tag"
+            git tag -l --format='%(contents)' "$tag" | sed '/-----BEGIN PGP SIGNATURE-----/,$d' > "$changelog"
+            dry=false
+          else
+            tag="v$version"
+            type="$INPUT_TYPE"
+            printf '%s\n' "$INPUT_CHANGELOG" > "$changelog"
+            dry="$INPUT_DRY"
+          fi
+          # This version's "## <version>" section of CHANGELOG.md wins over the tag message; typed text wins over both.
+          if [ -f CHANGELOG.md ] && { [ "$GITHUB_EVENT_NAME" = push ] || [ -z "$INPUT_CHANGELOG" ]; }; then
+            awk -v v="$version" '
+              /^## / { h=$2; gsub(/[][]/, "", h); sub(/^v/, "", h); if (on) exit; on = (h == v); next }
+              on' CHANGELOG.md > "$RUNNER_TEMP/section.md"
+            if [ -n "$(tr -d '[:space:]' < "$RUNNER_TEMP/section.md")" ]; then mv "$RUNNER_TEMP/section.md" "$changelog"; fi
+          fi
+          # Blank: let the Gradle script fall back to its placeholder.
+          if [ -z "$(tr -d '[:space:]' < "$changelog")" ]; then changelog=""; fi
+
+          {
+            echo "version=$version"; echo "tag=$tag"; echo "type=$type"
+            echo "changelog=$changelog"; echo "dry=$dry"
+          } >> "$GITHUB_OUTPUT"
+          echo "Lamia UI $version ($type), tag $tag, dry run=$dry"
+
+      # Loom remaps Golem Core's jars while configuring the obfuscated Fabric nodes, before the composite build could
+      # make them, so they are built first (Golem-Core/gradle/mod/composite-freshness.gradle.kts).
+      - name: Build Golem Core
+        working-directory: Golem-Core
+        run: bash ./gradlew chiseledBuild --no-daemon --stacktrace
+
+      - name: Build every node
+        run: bash ./gradlew chiseledBuild --no-daemon --stacktrace
+
+      - name: Publish
+        env:
+          CHANGELOG_FILE: ${{ steps.cfg.outputs.changelog }}
+        run: |
+          bash ./gradlew publishAllMods --no-daemon --stacktrace \
+            -Ppublish.type=${{ steps.cfg.outputs.type }} \
+            -Ppublish.dryRun=${{ steps.cfg.outputs.dry }} \
+            ${CHANGELOG_FILE:+-Ppublish.changelogFile=$CHANGELOG_FILE}
+
+      - name: Collect release jars
+        if: steps.cfg.outputs.dry != 'true'
+        run: |
+          mkdir -p dist
+          # build/release holds the uploaded jars, without the GameTests (Golem Core's release-jar.gradle.kts).
+          find versions/*/build/release -maxdepth 1 -name '*.jar' -exec cp {} dist/ \;
+          # The same jars with the GameTests and gallery, as <name>-dev.jar: GitHub only, never Modrinth or CurseForge.
+          for jar in versions/*/build/release/*.jar; do
+            cp "${jar%/release/*}/libs/${jar##*/}" "dist/$(basename "$jar" .jar)-dev.jar"
+          done
+          ls -l dist
+
+      - name: GitHub release
+        if: steps.cfg.outputs.dry != 'true'
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ steps.cfg.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: Lamia UI ${{ steps.cfg.outputs.version }}
+          prerelease: ${{ steps.cfg.outputs.type != 'release' }}
+          body_path: ${{ steps.cfg.outputs.changelog || '' }}
+          generate_release_notes: ${{ steps.cfg.outputs.changelog == '' }}
+          files: Lamia-UI/dist/*.jar
+
+      # The next release's version goes onto main once this one is out: mod.version gets its last number raised,
+      # unless someone already changed it there. Pushes made with the workflow token start no workflow, so the
+      # pre-release build of the new version starts with the next push to main.
+      - name: Bump version on main
+        if: steps.cfg.outputs.dry != 'true'
+        env:
+          RELEASED: ${{ steps.cfg.outputs.version }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898182+github-actions[bot]@users.noreply.github.com'
+          for attempt in 1 2 3; do
+            git fetch origin main
+            git checkout -f -B main origin/main
+            current=$(grep -E '^mod.version=' gradle.properties | cut -d= -f2- | tr -d '[:space:]')
+            if [ "$current" != "$RELEASED" ] || ! printf '%s' "$current" | grep -qE '^[0-9]+(\.[0-9]+)*$'; then
+              echo "main has mod.version $current, not $RELEASED: left alone"; exit 0
+            fi
+            next=$(printf '%s' "$current" | awk -F. -v OFS=. '{ $NF = $NF + 1; print }')
+            sed -i -E "s/^mod\.version=.*/mod.version=$next/" gradle.properties
+            git commit -q -am "Bump version to $next after the $RELEASED release"
+            if git push origin main; then echo "main is now $next"; exit 0; fi
+          done
+          echo "::warning::Could not push the version bump to main"

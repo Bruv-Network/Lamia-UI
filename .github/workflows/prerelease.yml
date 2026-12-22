@@ -1,0 +1,155 @@
+# Builds every node (chiseledBuild) and publishes the release jars as a GitHub pre-release.
+# Runs on pushes to main that change a build input (see paths below) and on demand.
+name: Pre-release
+
+on:
+  push:
+    branches: [main]
+    # Only changes that can alter a jar: sources, build scripts and per-node versions, and the license
+    # files packed into every jar. Docs, CHANGELOG.md, harness scenarios and .github/ do not start a build.
+    paths:
+      - 'src/**'
+      - 'versions/**'
+      - 'gradle/**'
+      - '*.gradle.kts'
+      - 'gradle.properties'
+      - 'gradlew'
+      - 'gradlew.bat'
+      - 'LICENSE*'
+  workflow_dispatch:
+  # prerelease-permanent.yml: the same build, kept instead of replaced by the next one.
+  workflow_call:
+    inputs:
+      permanent:
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+# A permanent run neither cancels nor is cancelled by the automatic builds.
+concurrency:
+  group: prerelease-${{ github.ref }}${{ inputs.permanent && '-permanent' || '' }}
+  cancel-in-progress: ${{ !inputs.permanent }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: Lamia-UI
+    # Read by the snapshot step's condition; a step-level if cannot read secrets.
+    env:
+      WARFACTORY_MAVEN_USER: ${{ secrets.WARFACTORY_MAVEN_USER }}
+      WARFACTORY_MAVEN_TOKEN: ${{ secrets.WARFACTORY_MAVEN_TOKEN }}
+    steps:
+      # settings.gradle.kts includes ../Golem-Core, so both repositories sit side by side in the workspace.
+      - uses: actions/checkout@v7
+        with:
+          path: Lamia-UI
+
+      - uses: actions/checkout@v7
+        with:
+          repository: Warfactory-Official/Golem-Core
+          ref: main
+          path: Golem-Core
+
+      # Each node compiles on its own toolchain (1.20.1 -> 17, 1.21.1 -> 21, 26.1 -> 25). The last
+      # one listed becomes JAVA_HOME, which runs Gradle itself.
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: |
+            17
+            21
+            25
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      # Loom remaps Golem Core's jars while configuring the obfuscated Fabric nodes, before the composite build could
+      # make them, so they are built first (Golem-Core/gradle/mod/composite-freshness.gradle.kts).
+      - name: Build Golem Core
+        working-directory: Golem-Core
+        env:
+          CI: "false"
+        run: bash ./gradlew chiseledBuild --no-daemon --stacktrace
+
+      - name: Build every node
+        # ModDevGradle builds Minecraft through its binary pipeline whenever CI=true (GitHub always sets
+        # it). That jar keeps Forge's signature digests over remapped classes (SecurityException in the
+        # 1.20.1 Forge tests) and loses parameter names, so build with the local recompile pipeline.
+        env:
+          CI: "false"
+        run: bash ./gradlew chiseledBuild --no-daemon --stacktrace
+
+      # Builds count from 1 for each mod.version: the next number follows the newest pre-release of the same version
+      # (the last step keeps only the newest), so a version bump starts again at build 1.
+      - name: Build number
+        id: build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PERMANENT: ${{ inputs.permanent }}
+        run: |
+          # A permanent pre-release is named by its commit, so the automatic cleanup never matches it.
+          if [ "$PERMANENT" = true ]; then
+            echo "suffix=pre.${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+            echo "label=pre-release ${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          version=$(grep -E '^mod.version=' gradle.properties | cut -d= -f2 | tr -d '[:space:]')
+          last=$(gh release list --repo "$REPO" --limit 200 --json tagName,isPrerelease \
+            --jq '.[] | select(.isPrerelease) | .tagName' \
+            | awk -v p="v${version}-build." 'index($0, p) == 1 && substr($0, length(p) + 1) ~ /^[0-9]+$/ { print substr($0, length(p) + 1) }' \
+            | sort -n | tail -n 1)
+          echo "suffix=build.$(( ${last:-0} + 1 ))" >> "$GITHUB_OUTPUT"
+          echo "label=build $(( ${last:-0} + 1 ))" >> "$GITHUB_OUTPUT"
+
+      - name: Collect release jars
+        id: jars
+        run: |
+          mkdir -p dist
+          # build/libs holds the release jar per node (remapJar/reobfJar/jar); devlibs is not shipped.
+          find versions/*/build/libs -maxdepth 1 -name '*.jar' ! -name '*-sources.jar' -exec cp {} dist/ \;
+          ls -l dist
+          test -n "$(ls dist)" || { echo "No jars produced"; exit 1; }
+          version=$(grep -E '^mod.version=' gradle.properties | cut -d= -f2 | tr -d '[:space:]')
+          echo "tag=v${version}-${{ steps.build.outputs.suffix }}" >> "$GITHUB_OUTPUT"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+      - name: Create pre-release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ steps.jars.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: Lamia UI ${{ steps.jars.outputs.version }} ${{ steps.build.outputs.label }}
+          prerelease: true
+          generate_release_notes: true
+          files: Lamia-UI/dist/*.jar
+
+      # Keep only the newest automated build: delete every older pre-release this workflow made (its tags
+      # end in -build.<build number>) along with its tag. Real releases and beta/alpha tags never match.
+      - name: Delete previous pre-releases
+        if: ${{ !inputs.permanent }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          KEEP: ${{ steps.jars.outputs.tag }}
+        run: |
+          gh release list --repo "$REPO" --limit 200 --json tagName,isPrerelease \
+            --jq '.[] | select(.isPrerelease) | .tagName' \
+            | { grep -E '^v.+-build\.[0-9]+$' || true; } | { grep -vxF "$KEEP" || true; } \
+            | while read -r tag; do
+                echo "Deleting pre-release $tag"
+                gh release delete "$tag" --repo "$REPO" --cleanup-tag --yes
+              done
+
+      # <mod.version>-SNAPSHOT of every node to repo.warfactory.co/snapshots (Golem Core's maven.gradle.kts). Last, skipped
+      # without credentials and never fatal, so the Maven host cannot hold back the pre-release.
+      - name: Publish snapshots
+        if: env.WARFACTORY_MAVEN_TOKEN != ''
+        continue-on-error: true
+        env:
+          CI: "false"
+        run: bash ./gradlew publish --no-daemon --stacktrace

@@ -1,5 +1,6 @@
 plugins {
     id("java-library")
+    id("maven-publish")
     id("net.neoforged.moddev.legacyforge")
 }
 
@@ -108,3 +109,15 @@ apply(from = rootProject.file("../Golem-Core/gradle/mod/legacy-recipes.gradle.kt
 apply(from = rootProject.file("../Golem-Core/gradle/mod/legacy-assets.gradle.kts"))
 apply(from = rootProject.file("../Golem-Core/gradle/mod/release-jar.gradle.kts"))
 apply(from = rootProject.file("../Golem-Core/gradle/mod/mod-metadata.gradle.kts"))
+// Modrinth + CurseForge upload of this node's jar; run every node with the root `publishAllMods`.
+apply(from = rootProject.file("../Golem-Core/gradle/mod/publish.gradle.kts"))
+
+publishing {
+    publications {
+        create<MavenPublication>("mavenJava") {
+            artifactId = "${base.archivesName.get()}-$mcVersion"
+            from(components["java"])
+        }
+    }
+}
+apply(from = rootProject.file("../Golem-Core/gradle/mod/maven.gradle.kts"))

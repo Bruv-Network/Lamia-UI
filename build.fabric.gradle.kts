@@ -5,6 +5,7 @@ import net.fabricmc.loom.configuration.providers.minecraft.library.processors.LW
 
 plugins {
     id("java-library")
+    id("maven-publish")
     id("dev.kikugie.loom-back-compat")
 }
 
@@ -157,3 +158,15 @@ apply(from = rootProject.file("../Golem-Core/gradle/mod/legacy-assets.gradle.kts
 apply(from = rootProject.file("../Golem-Core/gradle/mod/shaders-26.3.gradle.kts"))
 apply(from = rootProject.file("../Golem-Core/gradle/mod/release-jar.gradle.kts"))
 apply(from = rootProject.file("../Golem-Core/gradle/mod/mod-metadata.gradle.kts"))
+// Modrinth + CurseForge upload of this node's jar; run every node with the root `publishAllMods`.
+apply(from = rootProject.file("../Golem-Core/gradle/mod/publish.gradle.kts"))
+
+publishing {
+    publications {
+        create<MavenPublication>("mavenJava") {
+            artifactId = "${base.archivesName.get()}-$mcVersion"
+            from(components["java"])
+        }
+    }
+}
+apply(from = rootProject.file("../Golem-Core/gradle/mod/maven.gradle.kts"))
