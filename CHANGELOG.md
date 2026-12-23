@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.1
+
+- Drawing goes through Golem Core 1.0.10's packed quads, instanced before 1.21.11. `DrawBench`'s shapes through Lamia are
+  then faster than through GemRender 0.2.1's canvas, or level with it, in every case from 100 to 10,000 a frame on 26.1,
+  1.21.1 and 1.20.1: at 2,000 `mixed`, 0.48 against 1.24 ms on 1.21.1 and a 1.36 against 2.69 ms frame on 26.1.
+- Dev: `DrawParity` also compares slanted and turned content, and compares again after a resource reload.
+
 ## 0.1.0 (unreleased)
 
 Engine, style, text and world-panel performance:

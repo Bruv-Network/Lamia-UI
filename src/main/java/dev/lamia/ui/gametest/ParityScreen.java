@@ -16,7 +16,8 @@ import net.minecraft.util.FormattedCharSequence;
 
 /**
  * The same fills, gradients and text drawn twice, by vanilla on the left half and by Lamia's painter on the right, for
- * the {@code DrawParity} scenario to compare pixel for pixel. The query {@code lamiaui_parity} opens it.
+ * the {@code DrawParity} scenario to compare pixel for pixel. The query {@code lamiaui_parity} opens it, or with
+ * {@code reload} reloads the client's resources, which {@code reloads} counts when done.
  */
 final class ParityScreen extends CompatScreen {
 
@@ -24,6 +25,8 @@ final class ParityScreen extends CompatScreen {
     private static final String UNICODE = "Ünïcödé ✓ ★ 日本語";
     private static final String BUTTON = "lamiaui:textures/gui/button.png", SLIDER = "lamiaui:textures/gui/slider.png";
     private static final String CHECKBOX = "lamiaui:textures/gui/checkbox.png", SLOT = "lamiaui:textures/gui/slot.png";
+
+    private static int reloads;
 
     private interface Target {
         void fill(int x0, int y0, int x1, int y1, int argb);
@@ -43,8 +46,13 @@ final class ParityScreen extends CompatScreen {
 
     static void register() {
         HarnessQueryRegistry.register("lamiaui_parity", (minecraft, params) -> {
-            minecraft.setScreen(new ParityScreen());
             JsonObject out = new JsonObject();
+            out.addProperty("reloads", reloads);
+            if (params.has("reload")) {
+                minecraft.reloadResourcePacks().thenRunAsync(() -> reloads++, minecraft);
+                return out;
+            }
+            minecraft.setScreen(new ParityScreen());
             out.addProperty("gui_width", minecraft.getWindow().getGuiScaledWidth());
             out.addProperty("scale", minecraft.getWindow().getGuiScale());
             out.addProperty("unknown_sheets", unknownSheets(minecraft, UNICODE));
@@ -159,6 +167,21 @@ final class ParityScreen extends CompatScreen {
         target.texture(BUTTON, 180, 74, 100, 10, 2.5F, 3.25F, 9.5F, 7.5F, 16, 16, 0xFFFFFFFF);
         target.fill(180, 90, 220, 100, 0xFF3366CC);
         target.texture(CHECKBOX, 200, 86, 16, 16, 0, 0, 16, 16, 16, 16, 0xFFFFFFFF);
+        // Slanted glyphs between upright ones, then everything turned: quads that are not upright rectangles.
+        Component slanted = Component.literal("Upright ")
+                .append(Component.literal("slanted ").withStyle(ChatFormatting.ITALIC))
+                .append(Component.literal("both").withStyle(ChatFormatting.BOLD, ChatFormatting.ITALIC));
+        target.text(slanted.getVisualOrderText(), 10, 180, 0xFFFFFFFF, true);
+        target.fill(10, 192, 60, 200, 0xFF33CC66);
+        GuiDraw.pushMatrix(graphics);
+        GuiDraw.translate(graphics, 40F, 215F);
+        GuiDraw.rotate(graphics, 0.35F);
+        target.fill(0, 0, 80, 14, 0xFF663399);
+        target.gradient(0, 14, 80, 24, 0xFFFFFF00, 0xFF00FFFF);
+        target.text(Component.literal("Turned text").getVisualOrderText(), 4, 3, 0xFFFFFFFF, true);
+        target.texture(CHECKBOX, 84, 0, 16, 16, 0, 0, 16, 16, 16, 16, 0xFFFFFFFF);
+        GuiDraw.popMatrix(graphics);
+        target.text(Component.literal("Upright again").getVisualOrderText(), 180, 180, 0xFFFFFFFF, true);
         GuiDraw.popMatrix(graphics);
     }
 

@@ -6,15 +6,30 @@ import javax.imageio.ImageIO;
 
 /**
  * Lamia's batched fills, gradients and text against vanilla's: gametest's ParityScreen draws the same things with
- * vanilla on the left half and with Lamia's painter on the right, and every pixel of the two halves must match.
+ * vanilla on the left half and with Lamia's painter on the right, and every pixel of the two halves must match, again
+ * after a resource reload has dropped the shaders and glyph sheets.
  */
 public class DrawParity implements Scenario {
 
     public void run(Client c) throws Exception {
         c.waitInWorld(60_000);
+        compare(c, "parity");
+        JsonObject reload = new JsonObject();
+        reload.addProperty("reload", true);
+        int before = c.query("lamiaui_parity", reload).get("reloads").getAsInt();
+        long deadline = System.currentTimeMillis() + 60_000;
+        while (c.query("lamiaui_parity", new JsonObject()).get("reloads").getAsInt() == before) {
+            Expect.that(System.currentTimeMillis() < deadline, "the resource reload finishes");
+            c.waitTicks(10);
+        }
+        c.waitTicks(40);
+        compare(c, "parity-reloaded");
+    }
+
+    private void compare(Client c, String name) throws Exception {
         JsonObject screen = c.query("lamiaui_parity", new JsonObject());
         c.waitTicks(5);
-        Path shot = c.screenshot("parity");
+        Path shot = c.screenshot(name);
         long replayed = c.query("lamiaui_parity", new JsonObject()).get("text_replayed").getAsLong();
         c.key("escape");
         BufferedImage image = ImageIO.read(shot.toFile());
