@@ -23,7 +23,8 @@ import net.minecraft.util.FormattedCharSequence;
  */
 final class Bench {
 
-    enum Shape { FILL, ROUNDED, LINE, ARC, TEXT, MIXED }
+    /** From {@code TRIANGLE} on only when asked for by name. */
+    enum Shape { FILL, ROUNDED, LINE, ARC, TEXT, MIXED, TRIANGLE, DASHED, SVG, MASKED }
 
     /** Draws {@code count} of {@code shape} over a {@code width} by {@code height} screen, leaving nothing unsubmitted. */
     interface Backend {
@@ -57,6 +58,14 @@ final class Bench {
                     case LINE -> painter.line(x, y, x + 10, y + 7, 1.5F, false, c);
                     case ARC -> painter.arc(x + 6, y + 6, 6F, 4F, angle(i), ARC_SWEEP, c);
                     case TEXT -> painter.text(line, x, y, c, false);
+                    case TRIANGLE -> painter.triangle(x, y + 8, x + 5, y, x + 10, y + 8, c);
+                    case DASHED -> painter.dashed(x, y, x + 20, y + 7, 1.5F, 3F, 2F, 0F, c);
+                    case SVG -> painter.svg(GalleryShapes.PICTURE, x, y, 16, 16, 0xFFFFFFFF);
+                    case MASKED -> {
+                        painter.pushMask(x, y, x + 10, y + 8, RADII);
+                        painter.fill(x, y, x + 10, y + 8, c);
+                        painter.popMask();
+                    }
                     case MIXED -> {
                         painter.roundedRect(x, y, x + 20, y + 12, RADII, c, c, 0F, 0);
                         painter.text(line, x + 2, y + 2, 0xFFFFFFFF, false);
@@ -122,7 +131,8 @@ final class Bench {
                 if (!from.isEmpty() && !List.of(from.split(",")).contains(backend.name())) continue;
                 for (String count : counts.split(",")) {
                     for (Shape shape : Shape.values()) {
-                        if (only.isEmpty() || List.of(only.split(",")).contains(shape.name().toLowerCase(Locale.ROOT))) {
+                        String name = shape.name().toLowerCase(Locale.ROOT);
+                        if (only.isEmpty() ? shape.compareTo(Shape.TRIANGLE) < 0 : List.of(only.split(",")).contains(name)) {
                             cases.add(new BenchScreen.Case(backend, shape, Integer.parseInt(count.trim())));
                         }
                     }

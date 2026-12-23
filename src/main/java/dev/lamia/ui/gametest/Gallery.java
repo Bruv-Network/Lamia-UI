@@ -176,6 +176,9 @@ public final class Gallery {
         tabs.tab(Component.literal("Basics"), new Element().addClass("basics").add(features(), controls()))
                 .tab(Component.literal("Text & choice"), text())
                 .tab(Component.literal("Gauges & 3D"), gauges())
+                .tab(Component.literal("Canvas"), new Element().addClass("panel", "canvas-page").add(
+                        new Label("Canvas").addClass("title"), GalleryShapes.extras(6).id("extras"),
+                        Image.svg(GalleryShapes.PICTURE, 96, 96).id("picture")))
                 .tab(Component.literal("Tools"), GalleryTools.tools())
                 .tab(Component.literal("Editors"), GalleryTools.editors())
                 .tab(Component.literal("Actions"), GalleryActions.actions());

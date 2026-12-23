@@ -13,6 +13,7 @@ public final class LamiaClient {
 
     public static void init() {
         ClientResourceReloads.register(LamiaUI.MOD_ID, "stylesheets", StylesheetLoader::reload);
+        ClientResourceReloads.register(LamiaUI.MOD_ID, "svg", SvgTextures::reload);
         Inspector.register();
         MenuNetwork.client();
         ClientTicks.onEndTick(() -> MenuNetwork.flush(Minecraft.getInstance().player));

@@ -37,6 +37,10 @@ public final class WorldPainter implements ClientPainter {
      */
     private static final float SEAL_DEPTH = 0.02F;
     private static final Matrix3x2f IDENTITY = new Matrix3x2f();
+    /** Straight pieces to a quarter turn of a mask's corner. */
+    private static final int CORNER_PIECES = 8;
+    /** Raster pixels to a panel pixel for SVG images, which a player may walk up to. */
+    private static final int SVG_PIXELS = 8;
 
     private interface Write {
         void write(PoseStack.Pose pose, VertexConsumer buffer);
@@ -98,11 +102,12 @@ public final class WorldPainter implements ClientPainter {
     private float m00 = 1F, m01, m10, m11 = 1F, m20, m21;
     private float[] opacities = new float[8];
     private int opacityDepth;
+    /** x0, y0, x1, y1 and, under a mask, its outline clockwise on screen. */
     private float[] clip;
     private float opacity = 1F;
 
-    private final float[] polyA = new float[12 * 4], polyB = new float[12 * 4];
-    private final int[] colorA = new int[12], colorB = new int[12];
+    private float[] polyA = new float[12 * 4], polyB = new float[12 * 4];
+    private int[] colorA = new int[12], colorB = new int[12];
     private final float[] glyphBuf = new float[16];
     private final int[] glyphColors = new int[4];
     private int glyphCorner;
@@ -198,6 +203,27 @@ public final class WorldPainter implements ClientPainter {
                 (v + vh) / texHeight, color, color);
     }
 
+    @Override
+    public void quad(float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3, int argb) {
+        int color = Colors.multiplyAlpha(argb, opacity);
+        if (Colors.alpha(color) == 0) return;
+        emitClippedQuad(PanelQuads.sprites(WHITE), false,
+                m00 * x0 + m10 * y0 + m20, m01 * x0 + m11 * y0 + m21, 0F, 0F, color,
+                m00 * x1 + m10 * y1 + m20, m01 * x1 + m11 * y1 + m21, 0F, 0F, color,
+                m00 * x2 + m10 * y2 + m20, m01 * x2 + m11 * y2 + m21, 0F, 0F, color,
+                m00 * x3 + m10 * y3 + m20, m01 * x3 + m11 * y3 + m21, 0F, 0F, color);
+    }
+
+    @Override
+    public void svg(String image, int x, int y, int width, int height, int tint) {
+        int color = Colors.multiplyAlpha(tint, opacity);
+        if (width <= 0 || height <= 0 || Colors.alpha(color) == 0) return;
+        SvgTextures.Raster raster = SvgTextures.get(image, width * SVG_PIXELS, height * SVG_PIXELS);
+        if (raster == null) return;
+        float u = raster.inset(false), v = raster.inset(true);
+        quad(PanelQuads.sprites(raster.texture()), x, y, x + width, y + height, u, v, 1F - u, 1F - v, color, color);
+    }
+
     private void quad(PanelQuads.Layer layer, float x0, float y0, float x1, float y1, float u0, float v0, float u1,
                       float v1, int top, int bottom) {
         float ax = m00 * x0 + m10 * y0 + m20, ay = m01 * x0 + m11 * y0 + m21;
@@ -220,7 +246,8 @@ public final class WorldPainter implements ClientPainter {
             return;
         }
         if (ax >= c0 && bx >= c0 && cx >= c0 && dx >= c0 && ax <= c2 && bx <= c2 && cx <= c2 && dx <= c2
-                && ay >= c1 && by >= c1 && cy >= c1 && dy >= c1 && ay <= c3 && by <= c3 && cy <= c3 && dy <= c3) {
+                && ay >= c1 && by >= c1 && cy >= c1 && dy >= c1 && ay <= c3 && by <= c3 && cy <= c3 && dy <= c3
+                && clip.length == 4) {
             QuadBuf buf = quadRun(layer, glyph);
             buf.add(ax, ay, au, av, ac);
             buf.add(bx, by, bu, bv, bc);
@@ -235,13 +262,13 @@ public final class WorldPainter implements ClientPainter {
         float[] src = polyA, dst = polyB;
         int[] srcC = colorA, dstC = colorB;
         int count = 4;
-        for (int edge = 0; edge < 4 && count >= 3; edge++) {
+        for (int edge = 0, edges = 2 + clip.length / 2; edge < edges && count >= 3; edge++) {
             int out = 0;
             for (int i = 0; i < count; i++) {
                 int j = (i + 1) % count;
                 int ia = i * 4, ib = j * 4;
-                float da = inside(src[ia], src[ia + 1], edge, c0, c1, c2, c3);
-                float db = inside(src[ib], src[ib + 1], edge, c0, c1, c2, c3);
+                float da = inside(src[ia], src[ia + 1], edge, clip);
+                float db = inside(src[ib], src[ib + 1], edge, clip);
                 if (da >= 0F) {
                     int ob = out * 4;
                     dst[ob] = src[ia];
@@ -352,8 +379,57 @@ public final class WorldPainter implements ClientPainter {
         clips.push(clip);
         float ax = m00 * x0 + m10 * y0 + m20, ay = m01 * x0 + m11 * y0 + m21;
         float bx = m00 * x1 + m10 * y1 + m20, by = m01 * x1 + m11 * y1 + m21;
-        clip = new float[]{Math.max(clip[0], Math.min(ax, bx)), Math.max(clip[1], Math.min(ay, by)),
-                Math.min(clip[2], Math.max(ax, bx)), Math.min(clip[3], Math.max(ay, by))};
+        float[] outer = clip;
+        clip = outer.clone();
+        clip[0] = Math.max(outer[0], Math.min(ax, bx));
+        clip[1] = Math.max(outer[1], Math.min(ay, by));
+        clip[2] = Math.min(outer[2], Math.max(ax, bx));
+        clip[3] = Math.min(outer[3], Math.max(ay, by));
+    }
+
+    @Override
+    public void pushMask(float x0, float y0, float x1, float y1, float[] radii) {
+        if (x1 <= x0 || y1 <= y0) {
+            pushClip(0, 0, 0, 0);
+            return;
+        }
+        clips.push(clip);
+        float[] masked = new float[4 + 8 * (CORNER_PIECES + 1)];
+        float left = Float.POSITIVE_INFINITY, top = left, right = Float.NEGATIVE_INFINITY, bottom = right;
+        float most = Math.min(x1 - x0, y1 - y0) / 2F;
+        int at = 4;
+        for (int corner = 0; corner < 4; corner++) {
+            float r = Math.max(0F, Math.min(most, radii[corner]));
+            float cx = corner == 0 || corner == 3 ? x0 + r : x1 - r, cy = corner < 2 ? y0 + r : y1 - r;
+            for (int i = 0; i <= CORNER_PIECES; i++) {
+                double a = Math.PI * (1D + (corner + (double) i / CORNER_PIECES) / 2D);
+                float x = cx + (float) Math.cos(a) * r, y = cy + (float) Math.sin(a) * r;
+                float px = m00 * x + m10 * y + m20, py = m01 * x + m11 * y + m21;
+                masked[at++] = px;
+                masked[at++] = py;
+                left = Math.min(left, px);
+                top = Math.min(top, py);
+                right = Math.max(right, px);
+                bottom = Math.max(bottom, py);
+            }
+        }
+        masked[0] = Math.max(clip[0], left);
+        masked[1] = Math.max(clip[1], top);
+        masked[2] = Math.min(clip[2], right);
+        masked[3] = Math.min(clip[3], bottom);
+        clip = masked;
+        int corners = 8 + masked.length / 2;
+        if (colorA.length < corners) {
+            polyA = new float[corners * 4];
+            polyB = new float[corners * 4];
+            colorA = new int[corners];
+            colorB = new int[corners];
+        }
+    }
+
+    @Override
+    public void popMask() {
+        popClip();
     }
 
     @Override
@@ -411,13 +487,17 @@ public final class WorldPainter implements ClientPainter {
         opacity = opacities[--opacityDepth];
     }
 
-    /** Signed distance inside one clip edge: 0 left, 1 top, 2 right, 3 bottom. */
-    private static float inside(float x, float y, int edge, float c0, float c1, float c2, float c3) {
+    /** Signed distance inside one clip edge: 0 left, 1 top, 2 right, 3 bottom, then the mask's outline. */
+    private static float inside(float x, float y, int edge, float[] clip) {
         return switch (edge) {
-            case 0 -> x - c0;
-            case 1 -> y - c1;
-            case 2 -> c2 - x;
-            default -> c3 - y;
+            case 0 -> x - clip[0];
+            case 1 -> y - clip[1];
+            case 2 -> clip[2] - x;
+            case 3 -> clip[3] - y;
+            default -> {
+                int a = edge * 2 - 4, b = a + 2 == clip.length ? 4 : a + 2;
+                yield (clip[b] - clip[a]) * (y - clip[a + 1]) - (clip[b + 1] - clip[a + 1]) * (x - clip[a]);
+            }
         };
     }
 
@@ -434,6 +514,15 @@ public final class WorldPainter implements ClientPainter {
             if (px > x1) x1 = px;
             if (py > y1) y1 = py;
         }
-        return new float[]{x0, y0, x1, y1};
+        float[] out = clip.clone();
+        out[0] = x0;
+        out[1] = y0;
+        out[2] = x1;
+        out[3] = y1;
+        for (int i = 4; i < clip.length; i += 2) {
+            out[i] = inv.m00 * clip[i] + inv.m10 * clip[i + 1] + inv.m20;
+            out[i + 1] = inv.m01 * clip[i] + inv.m11 * clip[i + 1] + inv.m21;
+        }
+        return out;
     }
 }

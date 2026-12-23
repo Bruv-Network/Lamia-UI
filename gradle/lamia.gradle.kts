@@ -29,12 +29,12 @@ tasks.named<Test>("test") {
 }
 
 // The engine packages must stay free of Minecraft, loader and Golem Core types so plain JUnit can cover them.
-val headlessPackages = listOf("engine", "style", "layout", "paint", "sync")
+val headlessPackages = listOf("engine", "style", "layout", "paint", "svg", "sync")
 val forbiddenImport = Regex("""^\s*import\s+(static\s+)?(net\.minecraft|com\.mojang|net\.fabricmc|net\.neoforged|net\.minecraftforge|dev\.golem)\.""")
 
 val checkHeadless = tasks.register("checkHeadlessEngine") {
     group = "verification"
-    description = "Fails if the headless packages (engine, style, layout, paint, sync) import Minecraft, loader or Golem Core types."
+    description = "Fails if the headless packages (engine, style, layout, paint, svg, sync) import Minecraft, loader or Golem Core types."
     val roots = headlessPackages.map { rootProject.file("src/main/java/dev/lamia/ui/$it") }
     inputs.files(roots.map { fileTree(it) })
     doLast {

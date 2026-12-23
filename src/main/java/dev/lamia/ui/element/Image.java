@@ -12,6 +12,7 @@ import dev.lamia.ui.paint.Painter;
 public class Image extends Element {
 
     private Background.Sprite sprite;
+    private String svg;
 
     public Image(Background.Sprite sprite) {
         super("image");
@@ -23,8 +24,16 @@ public class Image extends Element {
         this(new Background.Sprite(texture, texWidth, texHeight, 0, 0, texWidth, texHeight, 0xFFFFFFFF));
     }
 
+    /** An SVG resource ({@code namespace:path.svg}), with the size it takes when style sets none. */
+    public static Image svg(String image, int width, int height) {
+        Image out = new Image(image, width, height);
+        out.svg = image;
+        return out;
+    }
+
     public Image sprite(Background.Sprite sprite) {
         this.sprite = sprite;
+        svg = null;
         invalidateMeasure();
         return this;
     }
@@ -41,6 +50,7 @@ public class Image extends Element {
 
     @Override
     protected void paintContent(Painter painter, int x, int y, int width, int height) {
-        sprite.paint(painter, x, y, width, height);
+        if (svg != null) painter.svg(svg, x, y, width, height, 0xFFFFFFFF);
+        else sprite.paint(painter, x, y, width, height);
     }
 }

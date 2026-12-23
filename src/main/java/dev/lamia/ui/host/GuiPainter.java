@@ -6,6 +6,7 @@ import dev.lamia.ui.element.Canvas;
 import dev.lamia.ui.paint.TextLine;
 import dev.lamia.ui.style.Colors;
 import java.util.Arrays;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.world.item.ItemStack;
@@ -17,11 +18,21 @@ import net.minecraft.world.item.ItemStack;
  */
 public final class GuiPainter implements ClientPainter {
 
+    private static final float[] NO_SCALES = new float[0];
+    private static final byte[] NO_CLIPS = new byte[0];
+
     private final GuiGraphicsExtractor graphics;
     private final Font font;
     private final GuiShapes.Batch shapes;
     private float[] opacities = new float[8];
     private int opacityDepth;
+    /** The clips each mask in force pushed. */
+    private byte[] maskClips = NO_CLIPS;
+    private int maskDepth;
+    /** The scale transforms add up to, and each one's before it. */
+    private float scale = 1F;
+    private float[] scales = NO_SCALES;
+    private int scaleDepth;
     private float opacity = 1F;
 
     public GuiPainter(GuiGraphicsExtractor graphics, Font font) {
@@ -40,15 +51,24 @@ public final class GuiPainter implements ClientPainter {
 
     @Override
     public void item(ItemStack stack, int x, int y, boolean decorations) {
-        flush();
+        boolean clips = begin();
         GuiDraw.item(graphics, stack, x, y);
         if (decorations) GuiDraw.itemDecorations(graphics, font, stack, x, y);
+        if (clips) GuiDraw.popClip(graphics);
     }
 
     @Override
     public void gui(int x, int y, int width, int height, Canvas.Drawing drawing) {
-        flush();
+        boolean clips = begin();
         drawing.draw(graphics, font, x, y, width, height);
+        if (clips) GuiDraw.popClip(graphics);
+    }
+
+    /** Before the game draws for itself, which no mask reaches: clips to the mask's rectangle, true when it did. */
+    private boolean begin() {
+        if (maskDepth > 0) shapes.pushMaskClip();
+        else flush();
+        return maskDepth > 0;
     }
 
     @Override
@@ -82,6 +102,23 @@ public final class GuiPainter implements ClientPainter {
     }
 
     @Override
+    public void quad(float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3, int argb) {
+        shapes.quad(x0, y0, x1, y1, x2, y2, x3, y3, Colors.multiplyAlpha(argb, opacity));
+    }
+
+    @Override
+    public void svg(String image, int x, int y, int width, int height, int tint) {
+        int color = Colors.multiplyAlpha(tint, opacity);
+        if (width <= 0 || height <= 0 || Colors.alpha(color) == 0) return;
+        float pixels = scale * (float) Minecraft.getInstance().getWindow().getGuiScale();
+        SvgTextures.Raster raster = SvgTextures.get(image, Math.round(width * pixels), Math.round(height * pixels));
+        if (raster != null) {
+            shapes.texture(raster.texture(), x, y, width, height, raster.inset(false), raster.inset(true),
+                    1F - raster.inset(false), 1F - raster.inset(true), raster.width(), raster.height(), color);
+        }
+    }
+
+    @Override
     public void texture(String texture, int x, int y, int width, int height, float u, float v, float uw, float vh,
                         int texWidth, int texHeight, int tint) {
         if (width <= 0 || height <= 0) return;
@@ -110,6 +147,28 @@ public final class GuiPainter implements ClientPainter {
     }
 
     @Override
+    public void pushMask(float x0, float y0, float x1, float y1, float[] radii) {
+        if (maskDepth == maskClips.length) maskClips = Arrays.copyOf(maskClips, maskDepth * 2 + 2);
+        int clips = 0;
+        // The shader knows one mask at a time, so one around this becomes a clip.
+        if (maskDepth > 0) {
+            shapes.pushMaskClip();
+            clips++;
+        }
+        if (!shapes.mask(x0, y0, x1, y1, radii)) {
+            pushClip((int) Math.floor(x0), (int) Math.floor(y0), (int) Math.ceil(x1), (int) Math.ceil(y1));
+            clips++;
+        }
+        maskClips[maskDepth++] = (byte) clips;
+    }
+
+    @Override
+    public void popMask() {
+        for (int i = maskClips[--maskDepth]; i > 0; i--) popClip();
+        shapes.unmask();
+    }
+
+    @Override
     public void flush() {
         shapes.end();
     }
@@ -121,11 +180,15 @@ public final class GuiPainter implements ClientPainter {
         if (rotation != 0F) GuiDraw.rotate(graphics, rotation);
         if (scale != 1F) GuiDraw.scale(graphics, scale, scale);
         GuiDraw.translate(graphics, -pivotX, -pivotY);
+        if (scaleDepth == scales.length) scales = Arrays.copyOf(scales, scaleDepth * 2 + 4);
+        scales[scaleDepth++] = this.scale;
+        this.scale *= Math.abs(scale);
     }
 
     @Override
     public void popTransform() {
         GuiDraw.popMatrix(graphics);
+        scale = scales[--scaleDepth];
     }
 
     @Override

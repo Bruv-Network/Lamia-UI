@@ -7,7 +7,7 @@
 .demo-panel {
     flex-direction: column;
     width: 160;
-    height: 112;
+    height: 126;
     gap: 3;
 }
 
@@ -35,6 +35,11 @@
 #dial {
     width: 14;
     height: 14;
+}
+
+#extras {
+    width: 116;
+    height: 16;
 }
 
 #rows {

@@ -34,7 +34,7 @@ import net.minecraft.world.level.block.state.BlockState;
  */
 final class DemoPanel {
 
-    static final int WIDTH = 160, HEIGHT = 112;
+    static final int WIDTH = 160, HEIGHT = 126;
     static final float PIXELS_PER_BLOCK = 128F;
     private static final Map<BlockPos, DemoPanel> PANELS = new HashMap<>();
 
@@ -56,7 +56,7 @@ final class DemoPanel {
                 new Element().addClass("row").add(press, count),
                 new Element().addClass("row").add(new ItemView(new ItemStack(Items.DIAMOND)), new Element().addClass("pill"),
                         canvas, GalleryShapes.dial(() -> 0.6F).id("dial"), scene()),
-                list));
+                GalleryShapes.extras(6).id("extras"), list));
         panel = new WorldPanel(root, WIDTH, HEIGHT).stylesheet("lamiaui:demo_panel").onFace(pos, Direction.NORTH, PIXELS_PER_BLOCK);
     }
 

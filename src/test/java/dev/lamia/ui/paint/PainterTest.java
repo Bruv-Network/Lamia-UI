@@ -29,6 +29,39 @@ class PainterTest {
     }
 
     @Test
+    void dashesAlternateAndEndWithTheLine() {
+        RecordingPainter painter = new RecordingPainter();
+        painter.dashed(0F, 0F, 10F, 0F, 1F, 4F, 2F, 0F, 0xFFFFFFFF);
+        assertEquals(List.of("line 0.0,0.0,4.0,0.0 w1.0 ffffffff", "line 6.0,0.0,10.0,0.0 w1.0 ffffffff"), painter.calls);
+    }
+
+    @Test
+    void anOffsetRunsTheDashesAlongAndWrapsRound() {
+        RecordingPainter one = new RecordingPainter(), round = new RecordingPainter();
+        one.dashed(0F, 0F, 10F, 0F, 1F, 4F, 2F, 1F, 0xFFFFFFFF);
+        round.dashed(0F, 0F, 10F, 0F, 1F, 4F, 2F, -5F, 0xFFFFFFFF);
+        assertEquals("line 0.0,0.0,3.0,0.0 w1.0 ffffffff", one.calls.get(0));
+        assertEquals("line 5.0,0.0,9.0,0.0 w1.0 ffffffff", one.calls.get(1));
+        assertEquals(one.calls, round.calls);
+    }
+
+    @Test
+    void dashesWithoutGapsAreOneLineAndWithoutLengthNone() {
+        RecordingPainter painter = new RecordingPainter();
+        painter.dashed(0F, 0F, 10F, 0F, 1F, 4F, 0F, 0F, 0xFFFFFFFF);
+        painter.dashed(0F, 0F, 10F, 0F, 1F, 0F, 4F, 0F, 0xFFFFFFFF);
+        painter.dashed(3F, 3F, 3F, 3F, 1F, 4F, 4F, 0F, 0xFFFFFFFF);
+        assertEquals(1, painter.calls.size());
+    }
+
+    @Test
+    void aTriangleIsAQuadWithItsLastCornerTwice() {
+        RecordingPainter painter = new RecordingPainter();
+        painter.triangle(0F, 0F, 4F, 0F, 0F, 4F, 0xFFFFFFFF);
+        assertEquals(List.of("quad 0.0,0.0 4.0,0.0 0.0,4.0 0.0,4.0 ffffffff"), painter.calls);
+    }
+
+    @Test
     void uiFlushesAfterTheTreeAndAfterTheLayers() {
         Ui ui = new Ui(new Element());
         ui.resize(20, 20);

@@ -3,6 +3,7 @@ package dev.lamia.ui.gametest;
 import dev.lamia.ui.element.Canvas;
 import dev.lamia.ui.engine.Element;
 import dev.lamia.ui.engine.Observable;
+import dev.lamia.ui.paint.Painter;
 import java.util.function.Supplier;
 
 /** Painter lines and arcs for the gallery and demo panel: a dial, a pie with a share over half, a moving graph. */
@@ -14,7 +15,74 @@ final class GalleryShapes {
     private static final float[] SHARES = {0.55F, 0.2F, 0.15F, 0.1F};
     private static final int[] SHARE_COLOURS = {0xFF4FC3F7, 0xFFFFB74D, 0xFF81C784, 0xFFE57373};
 
+    static final String PICTURE = "lamiaui:svg/gallery.svg";
+    private static final float[] SOFT = {6F, 6F, 6F, 6F}, LEAF = {12F, 2F, 12F, 2F};
+
     private GalleryShapes() {}
+
+    /**
+     * What the painter draws beyond boxes, lines and arcs, over {@code cells} squares of the height: an SVG, dashes that
+     * run, triangles and quads, a masked checkerboard, the same turned, and a mask in a mask.
+     */
+    static Canvas extras(int cells) {
+        return new Canvas((painter, x, y, w, h) -> {
+            float run = System.currentTimeMillis() % 60_000 / 100F;
+            for (int i = 0; i < cells; i++) extra(painter, i, x + i * (h + 4), y, h, run);
+        });
+    }
+
+    private static void extra(Painter painter, int which, int x, int y, int size, float run) {
+        float right = x + size, bottom = y + size, half = size / 2F;
+        switch (which) {
+            case 0 -> painter.svg(PICTURE, x, y, size, size, 0xFFFFFFFF);
+            case 1 -> {
+                painter.dashed(x, y + 1F, right, y + 1F, 1.5F, size / 6F, size / 9F, run, 0xFFFFB74D);
+                painter.dashed(right - 1F, y, right - 1F, bottom, 1.5F, size / 6F, size / 9F, run, 0xFFFFB74D);
+                painter.dashed(x, bottom, right, y, 1.5F, size / 10F, size / 10F, -run, 0xFFE0E0E0);
+            }
+            case 2 -> {
+                painter.triangle(x, bottom, x + half, y, right, bottom, 0xFF81C784);
+                painter.triangle(x + half, y + half, x + half * 1.5F, bottom, x + half / 2F, bottom, 0xFF263238);
+                painter.quad(right - half / 2F, y, right, y + half / 3F, right - half / 4F, y + half,
+                        right - half * 0.8F, y + half / 2F, 0xFFE57373);
+            }
+            case 3 -> {
+                painter.pushMask(x, y, right, bottom, SOFT);
+                board(painter, x, y, size);
+                painter.popMask();
+            }
+            case 4 -> {
+                painter.pushTransform(0F, 0F, 0.75F, run / 20F, x + half, y + half);
+                painter.pushMask(x, y, right, bottom, LEAF);
+                board(painter, x, y, size);
+                painter.popMask();
+                painter.popTransform();
+            }
+            default -> {
+                painter.pushMask(x, y, x + half, bottom, SOFT);
+                painter.pushTransform(0F, 0F, 0.8F, 0F, x + half, y + half);
+                painter.pushMask(x, y, right, bottom, new float[] {half, half, half, half});
+                painter.fill(x, y, x + size, y + size, 0xFF3C44AA);
+                painter.svg(PICTURE, x, y, size, size, 0xFFFFFFFF);
+                painter.popMask();
+                painter.popTransform();
+                painter.fill(x, y, x + (int) half, y + 3, 0xFFFFD83D);
+                painter.popMask();
+            }
+        }
+    }
+
+    /** Fills, a gradient, a disc and a line, so a mask cuts every kind of shape. */
+    private static void board(Painter painter, int x, int y, int size) {
+        int cell = Math.max(1, size / 4);
+        painter.gradient(x, y, x + size, y + size, 0xFF3C44AA, 0xFFB02E26);
+        for (int i = 0; i < 16; i++) {
+            int left = x + i % 4 * cell, top = y + i / 4 * cell;
+            if ((i + i / 4) % 2 == 0) painter.fill(left, top, left + cell, top + cell, 0x40FFFFFF);
+        }
+        painter.arc(x, y, size / 2F, 0F, 0F, TAU, 0xC0FFD83D);
+        painter.line(x, y + size, x + size, y, 2F, false, 0xFFFFFFFF);
+    }
 
     /** {@code level} runs from 0 to 4000 and drives the dial and the graph's phase. */
     static Element row(Observable<Long> level) {

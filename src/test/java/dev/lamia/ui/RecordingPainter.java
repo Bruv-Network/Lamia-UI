@@ -42,6 +42,27 @@ public final class RecordingPainter implements Painter {
     }
 
     @Override
+    public void quad(float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3, int argb) {
+        calls.add("quad " + x0 + "," + y0 + " " + x1 + "," + y1 + " " + x2 + "," + y2 + " " + x3 + "," + y3 + " "
+                + Integer.toHexString(argb));
+    }
+
+    @Override
+    public void svg(String image, int x, int y, int width, int height, int tint) {
+        calls.add("svg " + image + " " + x + "," + y + " " + width + "x" + height);
+    }
+
+    @Override
+    public void pushMask(float x0, float y0, float x1, float y1, float[] radii) {
+        calls.add("mask " + x0 + "," + y0 + "," + x1 + "," + y1 + " r" + radii[0]);
+    }
+
+    @Override
+    public void popMask() {
+        calls.add("unmask");
+    }
+
+    @Override
     public void texture(String texture, int x, int y, int width, int height, float u, float v, float uw, float vh,
                         int texWidth, int texHeight, int tint) {
         calls.add("texture " + x + "," + y + " " + width + "x" + height + " uv " + (int) u + "," + (int) v + " "

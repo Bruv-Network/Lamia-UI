@@ -44,6 +44,10 @@ public class GalleryScreen implements Scenario {
         controls(c);
         textPage(c);
         gaugePage(c);
+        c.clickWidget("Canvas");
+        c.waitTicks(5);
+        Expect.equal(96, node(query(c), "image#picture").get("w").getAsInt(), "an SVG image takes the size it was given");
+        c.screenshot("canvas");
 
         c.key("escape");
         c.waitTicks(5);

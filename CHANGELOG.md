@@ -2,9 +2,23 @@
 
 ## 0.1.1
 
+Needs Golem Core 1.0.10.
+
 - Drawing goes through Golem Core 1.0.10's packed quads, instanced before 1.21.11. `DrawBench`'s shapes through Lamia are
   then faster than through GemRender 0.2.1's canvas, or level with it, in every case from 100 to 10,000 a frame on 26.1,
   1.21.1 and 1.20.1: at 2,000 `mixed`, 0.48 against 1.24 ms on 1.21.1 and a 1.36 against 2.69 ms frame on 26.1.
+- `Painter.svg` and `Image.svg`: SVG resources, sharp at any size. A picture is drawn once at the size in pixels it is shown
+  at (another size on a worker thread, the nearest one standing in) and is one sprite of the batch from then on. Paths,
+  shapes, strokes and dashes, gradients, groups, `use`, clip paths and simple style sheets; text, pictures, filters, masks
+  and patterns are skipped and named in the log. In world panels too, as is everything below.
+- `Painter.triangle` and `quad`: free corners, hard-edged as fills are. `Painter.dashed`: a dashed line with an offset
+  that runs it along.
+- `Painter.pushMask`: cuts to a rounded box, smooth along its edge on screens. Shapes under any number of masks draw as one
+  batch; a mask inside another, and items, cut by the rectangle around it.
+- On 1.21.1, 2,000 a frame (GemRender 0.2.1 in brackets): triangles 0.08 ms (0.10), dashed lines 0.24 (0.65), SVGs 0.13
+  (2.00), masked fills 0.14. What was there before costs what it did.
+- Dev: a Canvas page in the gallery, the same row on the demo panel, and `triangle`, `dashed`, `svg` and `masked` in the draw
+  bench, run when named in `BENCH_SHAPES`.
 - Dev: `DrawParity` also compares slanted and turned content, and compares again after a resource reload.
 
 ## 0.1.0 (unreleased)
